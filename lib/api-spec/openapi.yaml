@@ -3,20 +3,32 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: ScoreSync API — Google Drive for sheet music
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: ensembles
+    description: Ensemble management
+  - name: concerts
+    description: Concert folder management
+  - name: pieces
+    description: Musical piece management
+  - name: annotations
+    description: Piece annotations (placeholder)
+  - name: versions
+    description: Piece version history (placeholder)
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +36,856 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── AUTH ────────────────────────────────────────────────────────────────────
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current authenticated user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Log out current user
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ── DASHBOARD ────────────────────────────────────────────────────────────────
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [ensembles]
+      summary: Get user dashboard summary (ensembles, recent activity, stats)
+      responses:
+        "200":
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+
+  # ── ENSEMBLES ────────────────────────────────────────────────────────────────
+  /ensembles:
+    get:
+      operationId: listEnsembles
+      tags: [ensembles]
+      summary: List all ensembles the current user belongs to
+      responses:
+        "200":
+          description: List of ensembles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ensemble"
+
+    post:
+      operationId: createEnsemble
+      tags: [ensembles]
+      summary: Create a new ensemble (Director only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnsembleInput"
+      responses:
+        "201":
+          description: Created ensemble
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ensemble"
+
+  /ensembles/{ensembleId}:
+    get:
+      operationId: getEnsemble
+      tags: [ensembles]
+      summary: Get a single ensemble with its concerts
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ensemble detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnsembleDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /ensembles/{ensembleId}/stats:
+    get:
+      operationId: getEnsembleStats
+      tags: [ensembles]
+      summary: Aggregate stats for an ensemble (concerts, pieces, members)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ensemble stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnsembleStats"
+
+  /ensembles/{ensembleId}/members:
+    get:
+      operationId: listEnsembleMembers
+      tags: [ensembles]
+      summary: List members of an ensemble
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Member list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EnsembleMember"
+
+  # ── CONCERTS ─────────────────────────────────────────────────────────────────
+  /ensembles/{ensembleId}/concerts:
+    get:
+      operationId: listConcerts
+      tags: [concerts]
+      summary: List concert folders for an ensemble
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of concerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Concert"
+
+    post:
+      operationId: createConcert
+      tags: [concerts]
+      summary: Create a concert folder (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConcertInput"
+      responses:
+        "201":
+          description: Created concert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Concert"
+
+  /concerts/{concertId}:
+    get:
+      operationId: getConcert
+      tags: [concerts]
+      summary: Get a concert folder with its pieces
+      parameters:
+        - name: concertId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Concert detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConcertDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── PIECES ───────────────────────────────────────────────────────────────────
+  /concerts/{concertId}/pieces:
+    get:
+      operationId: listPieces
+      tags: [pieces]
+      summary: List pieces in a concert folder
+      parameters:
+        - name: concertId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of pieces
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Piece"
+
+    post:
+      operationId: createPiece
+      tags: [pieces]
+      summary: Add a piece to a concert folder (Director only)
+      parameters:
+        - name: concertId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PieceInput"
+      responses:
+        "201":
+          description: Created piece
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Piece"
+
+  /pieces/{pieceId}:
+    get:
+      operationId: getPiece
+      tags: [pieces]
+      summary: Get a single piece with its metadata
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Piece detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PieceDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /pieces/{pieceId}/pages:
+    get:
+      operationId: getPiecePages
+      tags: [pieces]
+      summary: Get page image URLs for the piece viewer
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ordered list of page image URLs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PiecePage"
+
+  /pieces/{pieceId}/activity:
+    get:
+      operationId: getPieceActivity
+      tags: [pieces]
+      summary: Recent activity feed for a piece
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Activity feed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
+  # ── ANNOTATIONS (placeholder) ─────────────────────────────────────────────
+  /pieces/{pieceId}/annotations:
+    get:
+      operationId: listAnnotations
+      tags: [annotations]
+      summary: List annotations for a piece (placeholder)
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Annotations list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Annotation"
+
+    post:
+      operationId: createAnnotation
+      tags: [annotations]
+      summary: Add an annotation to a piece (placeholder)
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnotationInput"
+      responses:
+        "201":
+          description: Created annotation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Annotation"
+
+  # ── VERSIONS (placeholder) ────────────────────────────────────────────────
+  /pieces/{pieceId}/versions:
+    get:
+      operationId: listVersions
+      tags: [versions]
+      summary: List version history for a piece (placeholder)
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Version list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PieceVersion"
+
+# ── SCHEMAS ──────────────────────────────────────────────────────────────────
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    SuccessResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+
+    # ── Auth ──
+    User:
+      type: object
+      required: [id, email, name, role]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [director, musician]
+        avatarUrl:
+          type: ["string", "null"]
+
+    AuthResult:
+      type: object
+      required: [user, token]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          minLength: 1
+
+    # ── Dashboard ──
+    Dashboard:
+      type: object
+      required: [user, ensembles, recentActivity, stats]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        ensembles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ensemble"
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityItem"
+        stats:
+          $ref: "#/components/schemas/GlobalStats"
+
+    GlobalStats:
+      type: object
+      required: [totalEnsembles, totalConcerts, totalPieces]
+      properties:
+        totalEnsembles:
+          type: integer
+        totalConcerts:
+          type: integer
+        totalPieces:
+          type: integer
+
+    ActivityItem:
+      type: object
+      required: [id, type, description, timestamp, userName]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [piece_added, annotation_added, concert_created, member_joined, version_uploaded]
+        description:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        userName:
+          type: string
+        userAvatarUrl:
+          type: ["string", "null"]
+        ensembleName:
+          type: ["string", "null"]
+        concertName:
+          type: ["string", "null"]
+        pieceName:
+          type: ["string", "null"]
+
+    # ── Ensemble ──
+    Ensemble:
+      type: object
+      required: [id, name, description, memberCount, concertCount, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        coverColor:
+          type: ["string", "null"]
+        memberCount:
+          type: integer
+        concertCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    EnsembleDetail:
+      type: object
+      required: [id, name, description, memberCount, concertCount, createdAt, concerts]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        coverColor:
+          type: ["string", "null"]
+        memberCount:
+          type: integer
+        concertCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        concerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Concert"
+
+    EnsembleStats:
+      type: object
+      required: [concertCount, pieceCount, memberCount, annotationCount]
+      properties:
+        concertCount:
+          type: integer
+        pieceCount:
+          type: integer
+        memberCount:
+          type: integer
+        annotationCount:
+          type: integer
+
+    EnsembleMember:
+      type: object
+      required: [id, userId, name, email, role, joinedAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [director, musician]
+        instrument:
+          type: ["string", "null"]
+        avatarUrl:
+          type: ["string", "null"]
+        joinedAt:
+          type: string
+          format: date-time
+
+    EnsembleInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        coverColor:
+          type: string
+
+    # ── Concert ──
+    Concert:
+      type: object
+      required: [id, ensembleId, title, date, pieceCount, createdAt]
+      properties:
+        id:
+          type: string
+        ensembleId:
+          type: string
+        title:
+          type: string
+        date:
+          type: ["string", "null"]
+          format: date
+        venue:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        pieceCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    ConcertDetail:
+      type: object
+      required: [id, ensembleId, title, date, pieceCount, createdAt, pieces]
+      properties:
+        id:
+          type: string
+        ensembleId:
+          type: string
+        title:
+          type: string
+        date:
+          type: ["string", "null"]
+          format: date
+        venue:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        pieceCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        pieces:
+          type: array
+          items:
+            $ref: "#/components/schemas/Piece"
+
+    ConcertInput:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        date:
+          type: string
+          format: date
+        venue:
+          type: string
+        description:
+          type: string
+
+    # ── Piece ──
+    Piece:
+      type: object
+      required: [id, concertId, title, composer, pageCount, createdAt]
+      properties:
+        id:
+          type: string
+        concertId:
+          type: string
+        title:
+          type: string
+        composer:
+          type: ["string", "null"]
+        arranger:
+          type: ["string", "null"]
+        instrument:
+          type: ["string", "null"]
+        pageCount:
+          type: integer
+        annotationCount:
+          type: integer
+        versionCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    PieceDetail:
+      type: object
+      required: [id, concertId, title, composer, pageCount, createdAt]
+      properties:
+        id:
+          type: string
+        concertId:
+          type: string
+        title:
+          type: string
+        composer:
+          type: ["string", "null"]
+        arranger:
+          type: ["string", "null"]
+        instrument:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+        pageCount:
+          type: integer
+        annotationCount:
+          type: integer
+        versionCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    PiecePage:
+      type: object
+      required: [pageNumber, imageUrl, width, height]
+      properties:
+        pageNumber:
+          type: integer
+        imageUrl:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+
+    PieceInput:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        composer:
+          type: string
+        arranger:
+          type: string
+        instrument:
+          type: string
+        notes:
+          type: string
+
+    # ── Annotations ──
+    Annotation:
+      type: object
+      required: [id, pieceId, pageNumber, x, y, type, content, authorName, createdAt]
+      properties:
+        id:
+          type: string
+        pieceId:
+          type: string
+        pageNumber:
+          type: integer
+        x:
+          type: number
+        y:
+          type: number
+        type:
+          type: string
+          enum: [note, highlight, fingering, dynamic, rehearsal_mark]
+        content:
+          type: string
+        authorName:
+          type: string
+        authorAvatarUrl:
+          type: ["string", "null"]
+        color:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    AnnotationInput:
+      type: object
+      required: [pageNumber, x, y, type, content]
+      properties:
+        pageNumber:
+          type: integer
+        x:
+          type: number
+        y:
+          type: number
+        type:
+          type: string
+          enum: [note, highlight, fingering, dynamic, rehearsal_mark]
+        content:
+          type: string
+        color:
+          type: string
+
+    # ── Versions ──
+    PieceVersion:
+      type: object
+      required: [id, pieceId, versionNumber, label, uploadedBy, uploadedAt, pageCount]
+      properties:
+        id:
+          type: string
+        pieceId:
+          type: string
+        versionNumber:
+          type: integer
+        label:
+          type: string
+        changelog:
+          type: ["string", "null"]
+        uploadedBy:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+        pageCount:
+          type: integer
+        isCurrent:
+          type: boolean

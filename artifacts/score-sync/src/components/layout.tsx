@@ -1,0 +1,93 @@
+import React from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useLocation, Link } from 'wouter';
+import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { LayoutDashboard, LogOut, Music, Users } from 'lucide-react';
+import { useListEnsembles } from '@workspace/api-client-react';
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { user, logout, isAuthenticated } = useAuth();
+  const [location, setLocation] = useLocation();
+  
+  // Use enabled to prevent fetching before we are fully authenticated and hydrated
+  const { data: ensembles } = useListEnsembles({ query: { enabled: isAuthenticated } });
+
+  // Guard against unauthenticated access
+  React.useEffect(() => {
+    if (!isAuthenticated) {
+      setLocation('/login');
+    }
+  }, [isAuthenticated, setLocation]);
+
+  if (!isAuthenticated) return null;
+
+  return (
+    <div className="flex h-screen bg-background overflow-hidden">
+      {/* Sidebar */}
+      <aside className="w-64 border-r bg-sidebar flex flex-col shrink-0 shadow-sm z-10">
+        <div className="p-6 border-b border-sidebar-border bg-sidebar/50">
+          <h1 className="text-2xl font-serif font-bold text-primary flex items-center gap-3">
+            <Music className="h-6 w-6" /> ScoreSync
+          </h1>
+        </div>
+        
+        <nav className="flex-1 overflow-y-auto p-4 space-y-1">
+          <Link 
+            href="/dashboard" 
+            className={`flex items-center gap-3 p-3 rounded-md transition-colors text-sm font-medium ${
+              location === '/dashboard' 
+                ? 'bg-primary/10 text-primary' 
+                : 'text-sidebar-foreground hover:bg-accent/10 hover:text-foreground'
+            }`}
+          >
+            <LayoutDashboard className="h-4 w-4" /> Dashboard
+          </Link>
+          
+          <div className="pt-8 pb-3 px-3 text-xs font-semibold text-muted-foreground uppercase tracking-widest">
+            My Ensembles
+          </div>
+          
+          {ensembles?.map(e => {
+            const isActive = location.startsWith(`/ensembles/${e.id}`);
+            return (
+              <Link 
+                key={e.id} 
+                href={`/ensembles/${e.id}`} 
+                className={`flex items-center gap-3 p-3 rounded-md transition-colors text-sm font-medium ${
+                  isActive 
+                    ? 'bg-primary/10 text-primary' 
+                    : 'text-sidebar-foreground hover:bg-accent/10 hover:text-foreground'
+                }`}
+              >
+                <div className="w-4 h-4 rounded-sm flex-shrink-0" style={{ backgroundColor: e.coverColor || '#ccc' }} />
+                <span className="truncate">{e.name}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        
+        <div className="p-4 border-t border-sidebar-border bg-sidebar/50 flex items-center gap-3">
+          <Avatar className="h-9 w-9 border border-sidebar-border">
+            <AvatarImage src={user?.avatarUrl || ''} />
+            <AvatarFallback className="bg-primary/10 text-primary font-bold">
+              {user?.name.slice(0, 1).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-medium truncate text-foreground">{user?.name}</div>
+            <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">{user?.role}</div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={logout} title="Log out" className="text-muted-foreground hover:text-destructive shrink-0">
+            <LogOut className="h-4 w-4" />
+          </Button>
+        </div>
+      </aside>
+      
+      {/* Main content */}
+      <main className="flex-1 flex flex-col h-full overflow-hidden bg-background">
+        {children}
+      </main>
+    </div>
+  );
+}
