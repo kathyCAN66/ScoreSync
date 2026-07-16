@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useLocation } from 'wouter';
 import { toast } from 'sonner';
-import { Music } from 'lucide-react';
+import { Mail, Music } from 'lucide-react';
 
 import { useAuth, type UserRole } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -42,6 +42,8 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [isPending, setIsPending] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState('');
 
   React.useEffect(() => {
     if (isAuthenticated) setLocation('/dashboard');
@@ -76,8 +78,18 @@ export default function Login() {
   const onSignUp = async (values: SignUpValues) => {
     setIsPending(true);
     try {
-      await signUp(values.email, values.password, values.name, values.role as UserRole);
-      toast.success('Account created! Welcome to ScoreSync.');
+      const { needsConfirmation } = await signUp(
+        values.email,
+        values.password,
+        values.name,
+        values.role as UserRole,
+      );
+      if (needsConfirmation) {
+        setPendingEmail(values.email);
+        setPendingConfirmation(true);
+      } else {
+        toast.success('Account created! Welcome to ScoreSync.');
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Sign-up failed');
     } finally {
@@ -85,7 +97,74 @@ export default function Login() {
     }
   };
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  // ── "Check your email" state ───────────────────────────────────────────────
+
+  if (pendingConfirmation) {
+    return (
+      <div className="min-h-screen flex bg-background">
+        <div className="w-full lg:w-1/2 flex flex-col justify-center px-8 sm:px-16 md:px-24 xl:px-32">
+          <div className="max-w-md w-full mx-auto">
+            <div className="flex items-center gap-3 mb-16">
+              <div className="bg-primary text-primary-foreground p-2.5 rounded-xl shadow-sm">
+                <Music className="w-6 h-6" />
+              </div>
+              <h1 className="text-3xl font-serif font-bold tracking-tight text-foreground">ScoreSync</h1>
+            </div>
+
+            <div className="flex flex-col items-center text-center py-8">
+              <div className="bg-primary/10 text-primary rounded-full p-5 mb-6">
+                <Mail className="w-10 h-10" />
+              </div>
+              <h2 className="text-3xl font-serif font-bold mb-3">Check your email</h2>
+              <p className="text-muted-foreground text-lg mb-2">
+                We sent a confirmation link to
+              </p>
+              <p className="font-semibold text-foreground mb-8">{pendingEmail}</p>
+              <p className="text-sm text-muted-foreground max-w-sm">
+                Click the link in the email to confirm your account. Once confirmed,
+                come back here and sign in.
+              </p>
+            </div>
+
+            <Button
+              variant="outline"
+              className="w-full mt-4"
+              onClick={() => {
+                setPendingConfirmation(false);
+                setMode('signin');
+                signInForm.setValue('email', pendingEmail);
+              }}
+            >
+              Go to sign in
+            </Button>
+          </div>
+        </div>
+
+        <div className="hidden lg:block lg:w-1/2 bg-primary relative overflow-hidden">
+          <div
+            className="absolute inset-0 opacity-[0.15]"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(0deg, transparent, transparent 19px, #fff 19px, #fff 20px)',
+            }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/80 to-transparent" />
+          <div className="relative h-full flex items-center justify-center p-16">
+            <blockquote className="max-w-xl text-center text-primary-foreground">
+              <p className="text-4xl font-serif leading-tight font-medium mb-8">
+                "To play a wrong note is insignificant; to play without passion is inexcusable."
+              </p>
+              <footer className="text-xl font-sans tracking-wide opacity-90">
+                — LUDWIG VAN BEETHOVEN
+              </footer>
+            </blockquote>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Main login/signup form ─────────────────────────────────────────────────
 
   return (
     <div className="min-h-screen flex bg-background">
