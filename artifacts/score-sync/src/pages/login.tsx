@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -6,120 +6,343 @@ import { useLocation } from 'wouter';
 import { toast } from 'sonner';
 import { Music } from 'lucide-react';
 
-import { useLogin } from '@workspace/api-client-react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth, type UserRole } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
 
-const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(1, 'Password is required')
+// ── Schemas ──────────────────────────────────────────────────────────────────
+
+const signInSchema = z.object({
+  email: z.string().email('Please enter a valid email'),
+  password: z.string().min(1, 'Password is required'),
 });
 
+const signUpSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters'),
+  email: z.string().email('Please enter a valid email'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+  role: z.enum(['director', 'musician'] as const),
+});
+
+type SignInValues = z.infer<typeof signInSchema>;
+type SignUpValues = z.infer<typeof signUpSchema>;
+
+// ── Component ────────────────────────────────────────────────────────────────
+
 export default function Login() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, signUp, isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
-  const loginMutation = useLogin();
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [isPending, setIsPending] = useState(false);
 
   React.useEffect(() => {
-    if (isAuthenticated) {
-      setLocation('/dashboard');
-    }
+    if (isAuthenticated) setLocation('/dashboard');
   }, [isAuthenticated, setLocation]);
 
-  const form = useForm<z.infer<typeof loginSchema>>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' }
+  // ── Sign-in form ───────────────────────────────────────────────────────────
+
+  const signInForm = useForm<SignInValues>({
+    resolver: zodResolver(signInSchema),
+    defaultValues: { email: '', password: '' },
   });
 
-  const onSubmit = (values: z.infer<typeof loginSchema>) => {
-    loginMutation.mutate({ data: values }, {
-      onSuccess: (result) => {
-        login(result);
-        toast.success('Welcome to ScoreSync!');
-      },
-      onError: (err) => {
-        toast.error(err.error || 'Login failed');
-      }
-    });
+  const onSignIn = async (values: SignInValues) => {
+    setIsPending(true);
+    try {
+      await login(values.email, values.password);
+      toast.success('Welcome back to ScoreSync!');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Login failed');
+    } finally {
+      setIsPending(false);
+    }
   };
+
+  // ── Sign-up form ───────────────────────────────────────────────────────────
+
+  const signUpForm = useForm<SignUpValues>({
+    resolver: zodResolver(signUpSchema),
+    defaultValues: { name: '', email: '', password: '', role: 'musician' },
+  });
+
+  const onSignUp = async (values: SignUpValues) => {
+    setIsPending(true);
+    try {
+      await signUp(values.email, values.password, values.name, values.role as UserRole);
+      toast.success('Account created! Welcome to ScoreSync.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Sign-up failed');
+    } finally {
+      setIsPending(false);
+    }
+  };
+
+  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <div className="min-h-screen flex bg-background">
-      {/* Left Form Side */}
+      {/* ── Left form panel ─────────────────────────────────────────────── */}
       <div className="w-full lg:w-1/2 flex flex-col justify-center px-8 sm:px-16 md:px-24 xl:px-32">
         <div className="max-w-md w-full mx-auto">
+          {/* Logo */}
           <div className="flex items-center gap-3 mb-16">
             <div className="bg-primary text-primary-foreground p-2.5 rounded-xl shadow-sm">
               <Music className="w-6 h-6" />
             </div>
-            <h1 className="text-3xl font-serif font-bold tracking-tight text-foreground">ScoreSync</h1>
+            <h1 className="text-3xl font-serif font-bold tracking-tight text-foreground">
+              ScoreSync
+            </h1>
           </div>
 
-          <h2 className="text-4xl font-serif font-bold mb-3 tracking-tight">Sign in</h2>
-          <p className="text-muted-foreground mb-10 text-lg">Access your digital sheet music library.</p>
-
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-foreground">Email</FormLabel>
-                    <FormControl>
-                      <Input placeholder="director@scoresync.app" className="h-12 bg-white" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-foreground">Password</FormLabel>
-                    <FormControl>
-                      <Input type="password" placeholder="••••••••" className="h-12 bg-white" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="w-full h-12 text-lg mt-4 shadow-sm" disabled={loginMutation.isPending}>
-                {loginMutation.isPending ? 'Signing in...' : 'Sign in'}
-              </Button>
-            </form>
-          </Form>
-
-          <div className="mt-16 p-5 bg-card border rounded-xl shadow-sm">
-            <h4 className="font-semibold mb-3 text-foreground font-serif">Demo Credentials</h4>
-            <div className="space-y-3 text-sm text-muted-foreground">
-              <div className="flex justify-between items-center border-b pb-2">
-                <span>Director Role</span>
-                <code className="bg-muted px-2 py-1 rounded font-mono text-xs font-semibold text-primary">director@scoresync.app</code>
-              </div>
-              <div className="flex justify-between items-center border-b pb-2">
-                <span>Musician Role</span>
-                <code className="bg-muted px-2 py-1 rounded font-mono text-xs font-semibold text-primary">musician@scoresync.app</code>
-              </div>
-              <div className="pt-1 text-xs italic opacity-80">
-                Password can be any value
-              </div>
-            </div>
+          {/* Mode toggle */}
+          <div className="flex rounded-lg border bg-muted p-1 mb-10">
+            <button
+              type="button"
+              onClick={() => setMode('signin')}
+              className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
+                mode === 'signin'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('signup')}
+              className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
+                mode === 'signup'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Create account
+            </button>
           </div>
+
+          {/* ── Sign-in form ─────────────────────────────────────────────── */}
+          {mode === 'signin' && (
+            <>
+              <h2 className="text-4xl font-serif font-bold mb-3 tracking-tight">Welcome back</h2>
+              <p className="text-muted-foreground mb-10 text-lg">
+                Sign in to your sheet music library.
+              </p>
+
+              <Form {...signInForm}>
+                <form onSubmit={signInForm.handleSubmit(onSignIn)} className="space-y-6">
+                  <FormField
+                    control={signInForm.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="email"
+                            autoComplete="email"
+                            placeholder="you@example.com"
+                            className="h-12 bg-white"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={signInForm.control}
+                    name="password"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Password</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="password"
+                            autoComplete="current-password"
+                            placeholder="••••••••"
+                            className="h-12 bg-white"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <Button
+                    type="submit"
+                    className="w-full h-12 text-lg mt-4 shadow-sm"
+                    disabled={isPending}
+                  >
+                    {isPending ? 'Signing in…' : 'Sign in'}
+                  </Button>
+                </form>
+              </Form>
+
+              <p className="mt-8 text-center text-sm text-muted-foreground">
+                Don't have an account?{' '}
+                <button
+                  type="button"
+                  className="text-primary font-medium hover:underline"
+                  onClick={() => setMode('signup')}
+                >
+                  Create one
+                </button>
+              </p>
+            </>
+          )}
+
+          {/* ── Sign-up form ─────────────────────────────────────────────── */}
+          {mode === 'signup' && (
+            <>
+              <h2 className="text-4xl font-serif font-bold mb-3 tracking-tight">Create account</h2>
+              <p className="text-muted-foreground mb-10 text-lg">
+                Join your ensemble's digital library.
+              </p>
+
+              <Form {...signUpForm}>
+                <form onSubmit={signUpForm.handleSubmit(onSignUp)} className="space-y-5">
+                  <FormField
+                    control={signUpForm.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Full name</FormLabel>
+                        <FormControl>
+                          <Input
+                            autoComplete="name"
+                            placeholder="Jane Smith"
+                            className="h-12 bg-white"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={signUpForm.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="email"
+                            autoComplete="email"
+                            placeholder="you@example.com"
+                            className="h-12 bg-white"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={signUpForm.control}
+                    name="password"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Password</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="password"
+                            autoComplete="new-password"
+                            placeholder="At least 6 characters"
+                            className="h-12 bg-white"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  {/* Role picker */}
+                  <FormField
+                    control={signUpForm.control}
+                    name="role"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>I am a…</FormLabel>
+                        <div className="grid grid-cols-2 gap-3 mt-1">
+                          {(
+                            [
+                              {
+                                value: 'director',
+                                label: 'Director',
+                                description: 'Manage ensembles, concerts & repertoire',
+                              },
+                              {
+                                value: 'musician',
+                                label: 'Musician',
+                                description: 'Browse and read my sheet music parts',
+                              },
+                            ] as const
+                          ).map(({ value, label, description }) => (
+                            <button
+                              key={value}
+                              type="button"
+                              onClick={() => field.onChange(value)}
+                              className={`text-left p-4 rounded-lg border-2 transition-colors ${
+                                field.value === value
+                                  ? 'border-primary bg-primary/5'
+                                  : 'border-border bg-white hover:border-primary/40'
+                              }`}
+                            >
+                              <div className="font-semibold text-sm text-foreground">{label}</div>
+                              <div className="text-xs text-muted-foreground mt-1">{description}</div>
+                            </button>
+                          ))}
+                        </div>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <Button
+                    type="submit"
+                    className="w-full h-12 text-lg mt-2 shadow-sm"
+                    disabled={isPending}
+                  >
+                    {isPending ? 'Creating account…' : 'Create account'}
+                  </Button>
+                </form>
+              </Form>
+
+              <p className="mt-8 text-center text-sm text-muted-foreground">
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  className="text-primary font-medium hover:underline"
+                  onClick={() => setMode('signin')}
+                >
+                  Sign in
+                </button>
+              </p>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Right Hero Side */}
+      {/* ── Right hero panel ────────────────────────────────────────────────── */}
       <div className="hidden lg:block lg:w-1/2 bg-primary relative overflow-hidden">
-        {/* Abstract subtle musical pattern using a repeating gradient */}
-        <div className="absolute inset-0 opacity-[0.15]" 
-             style={{ backgroundImage: 'repeating-linear-gradient(0deg, transparent, transparent 19px, #fff 19px, #fff 20px)' }} />
+        <div
+          className="absolute inset-0 opacity-[0.15]"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(0deg, transparent, transparent 19px, #fff 19px, #fff 20px)',
+          }}
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/80 to-transparent" />
-        
         <div className="relative h-full flex items-center justify-center p-16">
           <blockquote className="max-w-xl text-center text-primary-foreground">
             <p className="text-4xl font-serif leading-tight font-medium mb-8">

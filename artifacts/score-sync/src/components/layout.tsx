@@ -7,18 +7,31 @@ import { LayoutDashboard, LogOut, Music, Users } from 'lucide-react';
 import { useListEnsembles } from '@workspace/api-client-react';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout, isAuthenticated } = useAuth();
+  const { user, logout, isAuthenticated, isLoading } = useAuth();
   const [location, setLocation] = useLocation();
   
   // Use enabled to prevent fetching before we are fully authenticated and hydrated
-  const { data: ensembles } = useListEnsembles({ query: { enabled: isAuthenticated } });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: ensembles } = useListEnsembles({ query: { enabled: isAuthenticated } as any });
 
-  // Guard against unauthenticated access
+  // Guard against unauthenticated access — but wait until the initial
+  // Supabase session check resolves so we don't flash-redirect on page load.
   React.useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isLoading && !isAuthenticated) {
       setLocation('/login');
     }
-  }, [isAuthenticated, setLocation]);
+  }, [isLoading, isAuthenticated, setLocation]);
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3 text-muted-foreground">
+          <Music className="h-8 w-8 animate-pulse text-primary" />
+          <span className="text-sm">Loading…</span>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) return null;
 

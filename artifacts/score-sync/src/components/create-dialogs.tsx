@@ -49,7 +49,7 @@ export function CreateEnsembleDialog() {
         setOpen(false);
         form.reset();
       },
-      onError: (err) => toast.error(err.error || 'Failed to create ensemble')
+      onError: (err) => toast.error(err.message || 'Failed to create ensemble')
     });
   };
 
@@ -112,7 +112,7 @@ export function CreateConcertDialog({ ensembleId }: { ensembleId: string }) {
         setOpen(false);
         form.reset();
       },
-      onError: (err) => toast.error(err.error || 'Failed to create concert')
+      onError: (err) => toast.error(err.message || 'Failed to create concert')
     });
   };
 
@@ -179,7 +179,7 @@ export function CreatePieceDialog({ concertId }: { concertId: string }) {
         setOpen(false);
         form.reset();
       },
-      onError: (err) => toast.error(err.error || 'Failed to create piece')
+      onError: (err) => toast.error(err.message || 'Failed to create piece')
     });
   };
 
