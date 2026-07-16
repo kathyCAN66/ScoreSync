@@ -1,0 +1,1 @@
+- [Supabase auth architecture](supabase-auth.md) — frontend uses anon key + onAuthStateChange; backend verifies JWTs with service-role key; role stored in profiles table.
