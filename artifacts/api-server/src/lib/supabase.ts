@@ -1,21 +1,23 @@
 /**
- * Supabase service-role client.
- * Uses the service role key — bypasses Row Level Security.
- * Only used server-side; never exposed to the browser.
+ * Supabase clients used by the API.
+ * The service-role client is reserved for JWT verification. Application data
+ * queries use a request-scoped anon-key client with the caller's JWT so RLS
+ * remains active on every data access.
  */
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env["SUPABASE_URL"];
 const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+const anonKey = process.env["SUPABASE_ANON_KEY"] ?? process.env["VITE_SUPABASE_ANON_KEY"];
 
-if (!supabaseUrl || !serviceRoleKey) {
+if (!supabaseUrl || !serviceRoleKey || !anonKey) {
   throw new Error(
-    "Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables. " +
+    "Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or SUPABASE_ANON_KEY environment variables. " +
       "Add them to your Replit Secrets before starting the server.",
   );
 }
 
-export const supabase = createClient(supabaseUrl, serviceRoleKey, {
+export const adminSupabase = createClient(supabaseUrl, serviceRoleKey, {
   auth: {
     // Service-role client must not persist sessions of its own
     autoRefreshToken: false,
@@ -23,3 +25,10 @@ export const supabase = createClient(supabaseUrl, serviceRoleKey, {
     detectSessionInUrl: false,
   },
 });
+
+export function createUserSupabase(accessToken: string) {
+  return createClient(supabaseUrl!, anonKey!, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  });
+}

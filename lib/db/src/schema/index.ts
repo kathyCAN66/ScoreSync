@@ -1,20 +1,69 @@
-// Export your models here. Add one export per file
-// export * from "./posts";
-//
-// Each model/table should ideally be split into different files.
-// Each model/table should define a Drizzle table, insert schema, and types:
-//
-//   import { pgTable, text, serial } from "drizzle-orm/pg-core";
-//   import { createInsertSchema } from "drizzle-zod";
-//   import { z } from "zod/v4";
-//
-//   export const postsTable = pgTable("posts", {
-//     id: serial("id").primaryKey(),
-//     title: text("title").notNull(),
-//   });
-//
-//   export const insertPostSchema = createInsertSchema(postsTable).omit({ id: true });
-//   export type InsertPost = z.infer<typeof insertPostSchema>;
-//   export type Post = typeof postsTable.$inferSelect;
+import { date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-export {}
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+};
+
+export const profiles = pgTable("profiles", {
+  id: uuid("id").primaryKey(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  avatarUrl: text("avatar_url"),
+  ...timestamps,
+});
+
+export const ensembles = pgTable("ensembles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  coverColor: text("cover_color"),
+  ownerId: uuid("owner_id").notNull().references(() => profiles.id),
+  ...timestamps,
+});
+
+export const ensembleMemberships = pgTable("ensemble_memberships", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ensembleId: uuid("ensemble_id").notNull().references(() => ensembles.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  instrument: text("instrument"),
+  ...timestamps,
+}, (table) => [
+  uniqueIndex("ensemble_memberships_ensemble_user_key").on(table.ensembleId, table.userId),
+  index("ensemble_memberships_user_ensemble_idx").on(table.userId, table.ensembleId),
+]);
+
+export const concerts = pgTable("concerts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ensembleId: uuid("ensemble_id").notNull().references(() => ensembles.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  date: date("date"),
+  venue: text("venue"),
+  description: text("description"),
+  ...timestamps,
+}, (table) => [index("concerts_ensemble_created_idx").on(table.ensembleId, table.createdAt)]);
+
+export const pieces = pgTable("pieces", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  concertId: uuid("concert_id").notNull().references(() => concerts.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  composer: text("composer"),
+  arranger: text("arranger"),
+  instrument: text("instrument"),
+  notes: text("notes"),
+  pageCount: integer("page_count").notNull().default(0),
+  ...timestamps,
+}, (table) => [index("pieces_concert_created_idx").on(table.concertId, table.createdAt)]);
+
+export const activityEvents = pgTable("activity_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ensembleId: uuid("ensemble_id").notNull().references(() => ensembles.id, { onDelete: "cascade" }),
+  concertId: uuid("concert_id").references(() => concerts.id, { onDelete: "set null" }),
+  pieceId: uuid("piece_id").references(() => pieces.id, { onDelete: "set null" }),
+  actorId: uuid("actor_id").references(() => profiles.id, { onDelete: "set null" }),
+  type: text("type").notNull(),
+  description: text("description").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("activity_events_ensemble_created_idx").on(table.ensembleId, table.createdAt)]);

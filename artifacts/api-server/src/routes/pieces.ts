@@ -4,101 +4,66 @@
  */
 
 import { Router } from "express";
-import { randomUUID } from "crypto";
-import { concerts, pieces, annotations, activityItems } from "../data/mockData.js";
 import { CreatePieceBody } from "@workspace/api-zod";
+import { requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
 
 /** GET /api/concerts/:concertId/pieces */
-router.get("/concerts/:concertId/pieces", (req, res) => {
-  const concert = concerts.find((c) => c.id === req.params.concertId);
-  if (!concert) {
-    res.status(404).json({ error: "Concert not found" });
-    return;
-  }
-
-  const list = pieces
-    .filter((p) => p.concertId === concert.id)
-    .map((p) => ({
-      id: p.id,
-      concertId: p.concertId,
-      title: p.title,
-      composer: p.composer,
-      arranger: p.arranger,
-      instrument: p.instrument,
-      pageCount: p.pageCount,
-      annotationCount: annotations.filter((a) => a.pieceId === p.id).length,
-      versionCount: 1,
-      createdAt: p.createdAt,
-    }));
-
-  res.json(list);
+router.get("/concerts/:concertId/pieces", async (req, res) => {
+  try {
+    const supabase = requestSupabase(req);
+    const { data: concert, error: concertError } = await supabase.from("concerts").select("id, ensemble_id").eq("id", req.params.concertId).maybeSingle();
+    if (concertError) throw concertError;
+    if (!concert) { res.status(404).json({ error: "Concert not found" }); return; }
+    if (!await requireMember(req, res, concert.ensemble_id)) return;
+    const { data, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, page_count, created_at").eq("concert_id", concert.id).order("created_at");
+    if (error) throw error;
+    res.json((data ?? []).map((piece) => ({ id: piece.id, concertId: piece.concert_id, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at })));
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 /** POST /api/concerts/:concertId/pieces */
-router.post("/concerts/:concertId/pieces", (req, res) => {
-  const concert = concerts.find((c) => c.id === req.params.concertId);
-  if (!concert) {
-    res.status(404).json({ error: "Concert not found" });
-    return;
-  }
-
+router.post("/concerts/:concertId/pieces", async (req, res) => {
   const parsed = CreatePieceBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
 
-  const newPiece: (typeof pieces)[0] = {
-    id: randomUUID(),
-    concertId: concert.id,
-    title: parsed.data.title,
-    composer: parsed.data.composer ?? null,
-    arranger: parsed.data.arranger ?? null,
-    instrument: parsed.data.instrument ?? null,
-    notes: parsed.data.notes ?? null,
-    pageCount: 4,
-    createdAt: new Date().toISOString(),
-  };
-
-  pieces.push(newPiece);
-
-  res.status(201).json({
-    id: newPiece.id,
-    concertId: newPiece.concertId,
-    title: newPiece.title,
-    composer: newPiece.composer,
-    arranger: newPiece.arranger,
-    instrument: newPiece.instrument,
-    pageCount: newPiece.pageCount,
-    annotationCount: 0,
-    versionCount: 1,
-    createdAt: newPiece.createdAt,
-  });
+  try {
+    const supabase = requestSupabase(req);
+    const { data: concert, error: concertError } = await supabase.from("concerts").select("id, ensemble_id").eq("id", req.params.concertId).maybeSingle();
+    if (concertError) throw concertError;
+    if (!concert) { res.status(404).json({ error: "Concert not found" }); return; }
+    if (!await requireDirector(req, res, concert.ensemble_id)) return;
+    const { data, error } = await supabase.from("pieces").insert({ concert_id: concert.id, title: parsed.data.title, composer: parsed.data.composer ?? null, arranger: parsed.data.arranger ?? null, instrument: parsed.data.instrument ?? null, notes: parsed.data.notes ?? null, page_count: 0 }).select("id, concert_id, title, composer, arranger, instrument, page_count, created_at").single();
+    if (error) throw error;
+    const { error: activityError } = await supabase.from("activity_events").insert({ ensemble_id: concert.ensemble_id, concert_id: concert.id, piece_id: data.id, actor_id: req.user!.id, type: "piece_added", description: `Added ${data.title}` });
+    if (activityError) throw activityError;
+    res.status(201).json({ id: data.id, concertId: data.concert_id, title: data.title, composer: data.composer, arranger: data.arranger, instrument: data.instrument, pageCount: data.page_count, annotationCount: 0, versionCount: 1, createdAt: data.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 /** GET /api/pieces/:pieceId */
-router.get("/pieces/:pieceId", (req, res) => {
-  const piece = pieces.find((p) => p.id === req.params.pieceId);
-  if (!piece) {
-    res.status(404).json({ error: "Piece not found" });
-    return;
-  }
+async function getAccessiblePiece(req: Parameters<typeof requestSupabase>[0], pieceId: string) {
+  const supabase = requestSupabase(req);
+  const { data: piece, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, notes, page_count, created_at, concerts!pieces_concert_id_fkey(ensemble_id)").eq("id", pieceId).maybeSingle();
+  if (error) throw error;
+  if (!piece) return null;
+  const concert = piece.concerts as unknown as { ensemble_id: string } | null;
+  if (!concert) return null;
+  return { piece, ensembleId: concert.ensemble_id };
+}
 
-  res.json({
-    id: piece.id,
-    concertId: piece.concertId,
-    title: piece.title,
-    composer: piece.composer,
-    arranger: piece.arranger,
-    instrument: piece.instrument,
-    notes: piece.notes,
-    pageCount: piece.pageCount,
-    annotationCount: annotations.filter((a) => a.pieceId === piece.id).length,
-    versionCount: 1,
-    createdAt: piece.createdAt,
-  });
+router.get("/pieces/:pieceId", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireMember(req, res, result.ensembleId)) return;
+    const { piece } = result;
+    res.json({ id: piece.id, concertId: piece.concert_id, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, notes: piece.notes, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 /**
@@ -106,37 +71,25 @@ router.get("/pieces/:pieceId", (req, res) => {
  * Returns placeholder sheet music page images (SVG-based).
  * Replace with real signed URLs from object storage (Supabase Storage / R2).
  */
-router.get("/pieces/:pieceId/pages", (req, res) => {
-  const piece = pieces.find((p) => p.id === req.params.pieceId);
-  if (!piece) {
-    res.status(404).json({ error: "Piece not found" });
-    return;
-  }
-
-  const pages = Array.from({ length: piece.pageCount }, (_, i) => ({
-    pageNumber: i + 1,
-    imageUrl: buildPlaceholderPageUrl(piece.title, i + 1, piece.pageCount),
-    width: 850,
-    height: 1100,
-  }));
-
-  res.json(pages);
+router.get("/pieces/:pieceId/pages", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireMember(req, res, result.ensembleId)) return;
+    res.json(Array.from({ length: result.piece.page_count }, (_, i) => ({ pageNumber: i + 1, imageUrl: buildPlaceholderPageUrl(result.piece.title, i + 1, result.piece.page_count), width: 850, height: 1100 })));
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 /** GET /api/pieces/:pieceId/activity */
-router.get("/pieces/:pieceId/activity", (req, res) => {
-  const piece = pieces.find((p) => p.id === req.params.pieceId);
-  if (!piece) {
-    res.status(404).json({ error: "Piece not found" });
-    return;
-  }
-
-  // Return general activity filtered/tagged to this piece
-  const feed = activityItems
-    .filter((a) => a.pieceName === piece.title || !a.pieceName)
-    .slice(0, 5);
-
-  res.json(feed);
+router.get("/pieces/:pieceId/activity", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireMember(req, res, result.ensembleId)) return;
+    const { data, error } = await requestSupabase(req).from("activity_events").select("id, type, description, created_at, actor_id").eq("piece_id", result.piece.id).order("created_at", { ascending: false }).limit(5);
+    if (error) throw error;
+    res.json((data ?? []).map((event) => ({ id: event.id, type: event.type, description: event.description, timestamp: event.created_at, userName: event.actor_id === req.user!.id ? req.user!.name : "Ensemble member", userAvatarUrl: event.actor_id === req.user!.id ? req.user!.avatarUrl : null, ensembleName: null, concertName: null, pieceName: result.piece.title })));
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 // ── Helpers ────────────────────────────────────────────────────────────────

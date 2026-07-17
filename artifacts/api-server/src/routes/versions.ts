@@ -1,54 +1,18 @@
-/**
- * Version history routes — list piece versions (placeholder; upload UI not yet implemented).
- */
-
+/** Version uploads are out of scope, but the history endpoint is access-scoped. */
 import { Router } from "express";
-import { pieces, pieceVersions } from "../data/mockData.js";
+import { requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
 
-/** GET /api/pieces/:pieceId/versions */
-router.get("/pieces/:pieceId/versions", (req, res) => {
-  const piece = pieces.find((p) => p.id === req.params.pieceId);
-  if (!piece) {
-    res.status(404).json({ error: "Piece not found" });
-    return;
-  }
-
-  // Return versions for this piece, or a synthetic v1 if none exist
-  let versions = pieceVersions
-    .filter((v) => v.pieceId === piece.id)
-    .sort((a, b) => b.versionNumber - a.versionNumber)
-    .map((v) => ({
-      id: v.id,
-      pieceId: v.pieceId,
-      versionNumber: v.versionNumber,
-      label: v.label,
-      changelog: v.changelog,
-      uploadedBy: v.uploadedBy,
-      uploadedAt: v.uploadedAt,
-      pageCount: v.pageCount,
-      isCurrent: v.isCurrent,
-    }));
-
-  if (versions.length === 0) {
-    // Provide a synthetic initial version for pieces without explicit version data
-    versions = [
-      {
-        id: `auto-v1-${piece.id}`,
-        pieceId: piece.id,
-        versionNumber: 1,
-        label: "v1 — Initial upload",
-        changelog: null,
-        uploadedBy: "Director",
-        uploadedAt: piece.createdAt,
-        pageCount: piece.pageCount,
-        isCurrent: true,
-      },
-    ];
-  }
-
-  res.json(versions);
+router.get("/pieces/:pieceId/versions", async (req, res) => {
+  try {
+    const { data, error } = await requestSupabase(req).from("pieces").select("id, page_count, created_at, concerts!pieces_concert_id_fkey(ensemble_id)").eq("id", req.params.pieceId).maybeSingle();
+    if (error) throw error;
+    const concert = data?.concerts as unknown as { ensemble_id: string } | null;
+    if (!data || !concert) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireMember(req, res, concert.ensemble_id)) return;
+    res.json([{ id: `initial-${data.id}`, pieceId: data.id, versionNumber: 1, label: "v1 — Metadata record", changelog: null, uploadedBy: "Director", uploadedAt: data.created_at, pageCount: data.page_count, isCurrent: true }]);
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 export default router;

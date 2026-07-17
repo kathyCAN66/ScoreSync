@@ -1,163 +1,84 @@
-/**
- * Ensemble routes — CRUD + stats + member list.
- */
-
 import { Router } from "express";
-import { randomUUID } from "crypto";
-import {
-  ensembles,
-  members,
-  concerts,
-  pieces,
-  annotations,
-  getUserFromToken,
-} from "../data/mockData.js";
-import { CreateEnsembleBody as ZodCreateEnsembleBody } from "@workspace/api-zod";
+import { CreateEnsembleBody } from "@workspace/api-zod";
+import { requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
 
-/** GET /api/ensembles */
-router.get("/ensembles", (req, res) => {
-  const auth = req.headers.authorization;
-  let userEnsembleIds: string[] | null = null;
+async function countsForEnsemble(ensembleId: string, req: Parameters<typeof requestSupabase>[0]) {
+  const supabase = requestSupabase(req);
+  const [{ count: memberCount, error: memberError }, { count: concertCount, error: concertError }] = await Promise.all([
+    supabase.from("ensemble_memberships").select("id", { count: "exact", head: true }).eq("ensemble_id", ensembleId),
+    supabase.from("concerts").select("id", { count: "exact", head: true }).eq("ensemble_id", ensembleId),
+  ]);
+  if (memberError || concertError) throw memberError ?? concertError;
+  return { memberCount: memberCount ?? 0, concertCount: concertCount ?? 0 };
+}
 
-  if (auth?.startsWith("Bearer ")) {
-    const user = getUserFromToken(auth.slice(7));
-    if (user) {
-      userEnsembleIds = members
-        .filter((m) => m.userId === user.id)
-        .map((m) => m.ensembleId);
-    }
-  }
+router.get("/ensembles", async (req, res) => {
+  try {
+    const supabase = requestSupabase(req);
+    const { data, error } = await supabase.from("ensembles").select("id, name, description, cover_color, created_at").order("created_at", { ascending: false });
+    if (error) throw error;
+    res.json(await Promise.all((data ?? []).map(async (ensemble) => ({ ...await countsForEnsemble(ensemble.id, req), id: ensemble.id, name: ensemble.name, description: ensemble.description, coverColor: ensemble.cover_color, createdAt: ensemble.created_at }))));
+  } catch (error) { sendDatabaseError(res, error); }
+});
 
-  const list = ensembles
-    .filter((e) => !userEnsembleIds || userEnsembleIds.includes(e.id))
-    .map((e) => ({
-      id: e.id,
-      name: e.name,
-      description: e.description,
-      coverColor: e.coverColor,
-      memberCount: members.filter((m) => m.ensembleId === e.id).length,
-      concertCount: concerts.filter((c) => c.ensembleId === e.id).length,
-      createdAt: e.createdAt,
+router.post("/ensembles", async (req, res) => {
+  if (req.user!.role !== "director") { res.status(403).json({ error: "Only director accounts can create ensembles" }); return; }
+  const parsed = CreateEnsembleBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid request body" }); return; }
+  try {
+    const { data, error } = await requestSupabase(req).from("ensembles").insert({
+      name: parsed.data.name, description: parsed.data.description ?? "", cover_color: parsed.data.coverColor ?? null, owner_id: req.user!.id,
+    }).select("id, name, description, cover_color, created_at").single();
+    if (error) throw error;
+    res.status(201).json({ id: data.id, name: data.name, description: data.description, coverColor: data.cover_color, createdAt: data.created_at, memberCount: 1, concertCount: 0 });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/ensembles/:ensembleId", async (req, res) => {
+  try {
+    if (!await requireMember(req, res, req.params.ensembleId)) return;
+    const supabase = requestSupabase(req);
+    const [{ data: ensemble, error: ensembleError }, { data: concerts, error: concertsError }] = await Promise.all([
+      supabase.from("ensembles").select("id, name, description, cover_color, created_at").eq("id", req.params.ensembleId).single(),
+      supabase.from("concerts").select("id, ensemble_id, title, date, venue, description, created_at").eq("ensemble_id", req.params.ensembleId).order("date"),
+    ]);
+    if (ensembleError || concertsError) throw ensembleError ?? concertsError;
+    const concertDetails = await Promise.all((concerts ?? []).map(async (concert) => {
+      const { count, error } = await supabase.from("pieces").select("id", { count: "exact", head: true }).eq("concert_id", concert.id);
+      if (error) throw error;
+      return { id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, pieceCount: count ?? 0, createdAt: concert.created_at };
     }));
-
-  res.json(list);
+    const counts = await countsForEnsemble(ensemble.id, req);
+    res.json({ id: ensemble.id, name: ensemble.name, description: ensemble.description, coverColor: ensemble.cover_color, createdAt: ensemble.created_at, ...counts, concerts: concertDetails });
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
-/** POST /api/ensembles */
-router.post("/ensembles", (req, res) => {
-  const parsed = ZodCreateEnsembleBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid request body" });
-    return;
-  }
-
-  const newEnsemble: (typeof ensembles)[0] = {
-    id: randomUUID(),
-    name: parsed.data.name,
-    description: parsed.data.description ?? "",
-    coverColor: parsed.data.coverColor ?? null,
-    directorId: "u1",
-    createdAt: new Date().toISOString(),
-  };
-
-  ensembles.push(newEnsemble);
-
-  res.status(201).json({
-    id: newEnsemble.id,
-    name: newEnsemble.name,
-    description: newEnsemble.description,
-    coverColor: newEnsemble.coverColor,
-    memberCount: 0,
-    concertCount: 0,
-    createdAt: newEnsemble.createdAt,
-  });
+router.get("/ensembles/:ensembleId/stats", async (req, res) => {
+  try {
+    if (!await requireMember(req, res, req.params.ensembleId)) return;
+    const supabase = requestSupabase(req);
+    const { data: concerts, error } = await supabase.from("concerts").select("id").eq("ensemble_id", req.params.ensembleId);
+    if (error) throw error;
+    const concertIds = (concerts ?? []).map((concert) => concert.id);
+    const { count: pieceCount, error: pieceError } = concertIds.length ? await supabase.from("pieces").select("id", { count: "exact", head: true }).in("concert_id", concertIds) : { count: 0, error: null };
+    if (pieceError) throw pieceError;
+    const counts = await countsForEnsemble(req.params.ensembleId, req);
+    res.json({ ...counts, pieceCount: pieceCount ?? 0, annotationCount: 0 });
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
-/** GET /api/ensembles/:ensembleId */
-router.get("/ensembles/:ensembleId", (req, res) => {
-  const ensemble = ensembles.find((e) => e.id === req.params.ensembleId);
-  if (!ensemble) {
-    res.status(404).json({ error: "Ensemble not found" });
-    return;
-  }
-
-  const ensembleConcerts = concerts
-    .filter((c) => c.ensembleId === ensemble.id)
-    .map((c) => ({
-      id: c.id,
-      ensembleId: c.ensembleId,
-      title: c.title,
-      date: c.date,
-      venue: c.venue,
-      description: c.description,
-      pieceCount: pieces.filter((p) => p.concertId === c.id).length,
-      createdAt: c.createdAt,
+router.get("/ensembles/:ensembleId/members", async (req, res) => {
+  try {
+    if (!await requireMember(req, res, req.params.ensembleId)) return;
+    const { data, error } = await requestSupabase(req).from("ensemble_memberships").select("id, user_id, role, instrument, created_at, profiles!ensemble_memberships_user_id_fkey(name, email, avatar_url)").eq("ensemble_id", req.params.ensembleId).order("created_at");
+    if (error) throw error;
+    res.json((data ?? []).map((member) => {
+      const profile = member.profiles as unknown as { name: string; email: string; avatar_url: string | null };
+      return { id: member.id, userId: member.user_id, name: profile.name, email: profile.email, role: member.role, instrument: member.instrument, avatarUrl: profile.avatar_url, joinedAt: member.created_at };
     }));
-
-  res.json({
-    id: ensemble.id,
-    name: ensemble.name,
-    description: ensemble.description,
-    coverColor: ensemble.coverColor,
-    memberCount: members.filter((m) => m.ensembleId === ensemble.id).length,
-    concertCount: ensembleConcerts.length,
-    createdAt: ensemble.createdAt,
-    concerts: ensembleConcerts,
-  });
-});
-
-/** GET /api/ensembles/:ensembleId/stats */
-router.get("/ensembles/:ensembleId/stats", (req, res) => {
-  const ensemble = ensembles.find((e) => e.id === req.params.ensembleId);
-  if (!ensemble) {
-    res.status(404).json({ error: "Ensemble not found" });
-    return;
-  }
-
-  const ensembleConcertIds = concerts
-    .filter((c) => c.ensembleId === ensemble.id)
-    .map((c) => c.id);
-
-  const ensemblePieceIds = pieces
-    .filter((p) => ensembleConcertIds.includes(p.concertId))
-    .map((p) => p.id);
-
-  const annotationCount = annotations.filter((a) =>
-    ensemblePieceIds.includes(a.pieceId)
-  ).length;
-
-  res.json({
-    concertCount: ensembleConcertIds.length,
-    pieceCount: ensemblePieceIds.length,
-    memberCount: members.filter((m) => m.ensembleId === ensemble.id).length,
-    annotationCount,
-  });
-});
-
-/** GET /api/ensembles/:ensembleId/members */
-router.get("/ensembles/:ensembleId/members", (req, res) => {
-  const ensemble = ensembles.find((e) => e.id === req.params.ensembleId);
-  if (!ensemble) {
-    res.status(404).json({ error: "Ensemble not found" });
-    return;
-  }
-
-  const list = members
-    .filter((m) => m.ensembleId === ensemble.id)
-    .map((m) => ({
-      id: m.id,
-      userId: m.userId,
-      name: m.name,
-      email: m.email,
-      role: m.role,
-      instrument: m.instrument,
-      avatarUrl: m.avatarUrl,
-      joinedAt: m.joinedAt,
-    }));
-
-  res.json(list);
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 export default router;

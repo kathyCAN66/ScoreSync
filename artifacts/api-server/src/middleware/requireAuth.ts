@@ -7,7 +7,8 @@
  */
 
 import { Request, Response, NextFunction } from "express";
-import { supabase } from "../lib/supabase.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { adminSupabase, createUserSupabase } from "../lib/supabase.js";
 
 export interface AuthUser {
   id: string;
@@ -23,6 +24,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      supabase?: SupabaseClient;
     }
   }
 }
@@ -45,7 +47,7 @@ export async function requireAuth(
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser(accessToken);
+  } = await adminSupabase.auth.getUser(accessToken);
 
   if (authError || !user) {
     res.status(401).json({ error: "Invalid or expired session" });
@@ -53,7 +55,7 @@ export async function requireAuth(
   }
 
   // Fetch the user's profile for name + role
-  const { data: profile, error: profileError } = await supabase
+  const { data: profile, error: profileError } = await adminSupabase
     .from("profiles")
     .select("name, role, avatar_url")
     .eq("id", user.id)
@@ -71,6 +73,7 @@ export async function requireAuth(
     role: (profile as { name: string; role: string; avatar_url: string | null }).role as "director" | "musician",
     avatarUrl: (profile as { name: string; role: string; avatar_url: string | null }).avatar_url,
   };
+  req.supabase = createUserSupabase(accessToken);
 
   next();
 }
