@@ -73,7 +73,7 @@ export default function ConcertDetail() {
                      </CardHeader>
                      <CardContent>
                        <div className="flex justify-between items-center text-xs font-bold text-muted-foreground uppercase tracking-widest pt-4 border-t">
-                         <span>{piece.pageCount} pages</span>
+                         <span>{formatScoreStatus(piece.scoreUploaded, piece.pageCount)}</span>
                          <ChevronRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-all translate-x-[-10px] group-hover:translate-x-0 text-primary" />
                        </div>
                      </CardContent>
@@ -86,4 +86,10 @@ export default function ConcertDetail() {
       </div>
     </div>
   );
+}
+
+function formatScoreStatus(scoreUploaded: boolean, pageCount: number | null) {
+  if (!scoreUploaded) return 'No score uploaded';
+  if (pageCount === null) return 'Page count unavailable';
+  return `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`;
 }

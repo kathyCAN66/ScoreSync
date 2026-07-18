@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
-import { setAuthTokenGetter } from '@workspace/api-client-react';
+import { setAuthSessionRefresher, setAuthTokenGetter } from '@workspace/api-client-react';
 import { useLocation } from 'wouter';
+import { toast } from 'sonner';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -40,15 +41,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [, setLocation] = useLocation();
 
-  // Ref so the auth token getter can always read the latest session token
-  // without an async round-trip on every API call.
-  const accessTokenRef = useRef<string | null>(null);
-
-  // Register the auth token getter once — every API client call will use it.
+  // Every request reads Supabase's current session rather than a token saved at
+  // login time. This includes tokens renewed by TOKEN_REFRESHED events.
   useEffect(() => {
-    setAuthTokenGetter(() => accessTokenRef.current);
-    return () => setAuthTokenGetter(null);
-  }, []);
+    setAuthTokenGetter(async () => {
+      const { data } = await supabase.auth.getSession();
+      return data.session?.access_token ?? null;
+    });
+    setAuthSessionRefresher(async () => {
+      const { data, error } = await supabase.auth.refreshSession();
+      if (!error && data.session) return data.session.access_token;
+
+      setUser(null);
+      setHasSession(false);
+      setProfileError(null);
+      toast.error('Your session has expired. Please log in again.');
+      setLocation('/login');
+      return null;
+    });
+    return () => {
+      setAuthTokenGetter(null);
+      setAuthSessionRefresher(null);
+    };
+  }, [setLocation]);
 
   // ── Profile helpers ──────────────────────────────────────────────────────
 
@@ -113,14 +128,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // so it doubles as the session-hydration mechanism on page load.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // Keep session state in sync immediately when Supabase renews a token;
+      // profile data is unchanged, so no additional profile query is needed.
+      if (event === 'TOKEN_REFRESHED') {
+        setHasSession(!!session?.user);
+        return;
+      }
       // Do not await Supabase calls inside its auth-state callback: profile
       // hydration uses the same client and can block this notification.
       window.setTimeout(async () => {
         // A credential sign-in can resolve before its profile query does. Keep
         // protected routes in their loading state until that query completes.
         setIsLoading(true);
-        accessTokenRef.current = session?.access_token ?? null;
         setHasSession(!!session?.user);
         setProfileError(null);
 
@@ -216,7 +236,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Mark the route as authenticated before returning to the login page so
     // its explicit /dashboard navigation cannot race the profile hydrator.
-    accessTokenRef.current = data.session.access_token;
     setHasSession(true);
     setIsLoading(true);
   };
@@ -226,7 +245,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setHasSession(false);
     setProfileError(null);
-    accessTokenRef.current = null;
     setLocation('/login');
   };
 

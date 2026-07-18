@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { CreateConcertBody } from "@workspace/api-zod";
-import { requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
+import { getMembership, requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
 
@@ -46,13 +46,48 @@ router.post("/ensembles/:ensembleId/concerts", async (req, res) => {
 router.get("/concerts/:concertId", async (req, res) => {
   try {
     const concert = await getConcertForMember(req.params.concertId, req);
-    if (!concert || !await requireMember(req, res, concert.ensemble_id)) { if (!concert) res.status(404).json({ error: "Concert not found" }); return; }
+    if (!concert) { res.status(404).json({ error: "Concert not found" }); return; }
+    const membership = await getMembership(req, concert.ensemble_id);
+    if (!membership) { res.status(404).json({ error: "Concert not found" }); return; }
     const supabase = requestSupabase(req);
     const { data: pieces, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, page_count, created_at").eq("concert_id", concert.id).order("created_at");
     if (error) throw error;
+    const pieceIds = (pieces ?? []).map((piece) => piece.id);
+    const relevantFileKind = membership.role === "director" ? "conductor_score" : "musician_part";
+    const { data: files, error: filesError } = pieceIds.length
+      ? await supabase.from("piece_files")
+        .select("piece_id, page_count, uploaded_at, version_number")
+        .in("piece_id", pieceIds)
+        .eq("file_kind", relevantFileKind)
+        .order("uploaded_at", { ascending: false })
+        .order("version_number", { ascending: false })
+      : { data: [], error: null };
+    if (filesError) throw filesError;
+
+    // The query is RLS-scoped: directors receive conductor scores; musicians
+    // can only receive their own musician-part rows. The first row is current.
+    const currentFileByPiece = new Map<string, number | null>();
+    for (const file of files ?? []) {
+      if (!currentFileByPiece.has(file.piece_id)) currentFileByPiece.set(file.piece_id, file.page_count);
+    }
     res.json({
       id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, pieceCount: (pieces ?? []).length, createdAt: concert.created_at,
-      pieces: (pieces ?? []).map((piece) => ({ id: piece.id, concertId: piece.concert_id, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at })),
+      pieces: (pieces ?? []).map((piece) => {
+        const scoreUploaded = currentFileByPiece.has(piece.id);
+        return {
+          id: piece.id,
+          concertId: piece.concert_id,
+          title: piece.title,
+          composer: piece.composer,
+          arranger: piece.arranger,
+          instrument: piece.instrument,
+          pageCount: scoreUploaded ? currentFileByPiece.get(piece.id)! : null,
+          scoreUploaded,
+          annotationCount: 0,
+          versionCount: 1,
+          createdAt: piece.created_at,
+        };
+      }),
     });
   } catch (error) { sendDatabaseError(res, error); }
 });

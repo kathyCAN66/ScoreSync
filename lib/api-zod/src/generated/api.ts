@@ -278,6 +278,9 @@ export const GetConcertParams = zod.object({
   "concertId": zod.coerce.string()
 })
 
+
+
+
 export const GetConcertResponse = zod.object({
   "id": zod.string(),
   "ensembleId": zod.string(),
@@ -294,7 +297,8 @@ export const GetConcertResponse = zod.object({
   "composer": zod.string().nullable(),
   "arranger": zod.string().nullish(),
   "instrument": zod.string().nullish(),
-  "pageCount": zod.number(),
+  "pageCount": zod.number().min(1).nullable(),
+  "scoreUploaded": zod.boolean(),
   "annotationCount": zod.number().optional(),
   "versionCount": zod.number().optional(),
   "createdAt": zod.coerce.date()
@@ -366,6 +370,7 @@ export const GetPieceParams = zod.object({
 export const GetPieceResponse = zod.object({
   "id": zod.string(),
   "concertId": zod.string(),
+  "ensembleId": zod.string(),
   "title": zod.string(),
   "composer": zod.string().nullable(),
   "arranger": zod.string().nullish(),
@@ -401,6 +406,9 @@ export const ListPieceFilesParams = zod.object({
   "pieceId": zod.coerce.string()
 })
 
+
+
+
 export const ListPieceFilesResponse = zod.object({
   "files": zod.array(zod.object({
   "id": zod.string(),
@@ -410,6 +418,7 @@ export const ListPieceFilesResponse = zod.object({
   "originalFilename": zod.string(),
   "uploadedAt": zod.coerce.date(),
   "versionNumber": zod.number(),
+  "pageCount": zod.number().min(1).nullable(),
   "signedUrl": zod.string()
 })),
   "canUploadConductorScore": zod.boolean(),
@@ -434,6 +443,9 @@ export const CreatePieceFileBody = zod.object({
   "storagePath": zod.string()
 })
 
+
+
+
 export const CreatePieceFileResponse = zod.object({
   "id": zod.string(),
   "pieceId": zod.string(),
@@ -442,8 +454,20 @@ export const CreatePieceFileResponse = zod.object({
   "originalFilename": zod.string(),
   "uploadedAt": zod.coerce.date(),
   "versionNumber": zod.number(),
+  "pageCount": zod.number().min(1).nullable(),
   "signedUrl": zod.string()
 })
+
+
+/**
+ * @summary Delete an authorized private PDF and its metadata record
+ */
+export const DeletePieceFileParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "fileId": zod.coerce.string()
+})
+
+export const DeletePieceFileResponse = zod.void()
 
 
 /**

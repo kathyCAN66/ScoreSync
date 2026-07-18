@@ -5,7 +5,7 @@
  * ScoreSync API — Google Drive for sheet music
  * OpenAPI spec version: 0.1.0
  */
-import type { Piece } from './piece';
+import type { ConcertPiece } from './concertPiece';
 
 export interface ConcertDetail {
   id: string;
@@ -19,5 +19,5 @@ export interface ConcertDetail {
   description?: string | null;
   pieceCount: number;
   createdAt: Date;
-  pieces: Piece[];
+  pieces: ConcertPiece[];
 }

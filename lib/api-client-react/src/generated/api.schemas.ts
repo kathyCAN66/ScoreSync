@@ -178,7 +178,7 @@ export interface JoinCode {
   expiresAt: string | null;
 }
 
-export interface Piece {
+export interface ConcertPiece {
   id: string;
   concertId: string;
   title: string;
@@ -188,7 +188,12 @@ export interface Piece {
   arranger?: string | null;
   /** @nullable */
   instrument?: string | null;
-  pageCount: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  pageCount: number | null;
+  scoreUploaded: boolean;
   annotationCount?: number;
   versionCount?: number;
   createdAt: string;
@@ -206,7 +211,7 @@ export interface ConcertDetail {
   description?: string | null;
   pieceCount: number;
   createdAt: string;
-  pieces: Piece[];
+  pieces: ConcertPiece[];
 }
 
 export interface ConcertInput {
@@ -217,9 +222,26 @@ export interface ConcertInput {
   description?: string;
 }
 
+export interface Piece {
+  id: string;
+  concertId: string;
+  title: string;
+  /** @nullable */
+  composer: string | null;
+  /** @nullable */
+  arranger?: string | null;
+  /** @nullable */
+  instrument?: string | null;
+  pageCount: number;
+  annotationCount?: number;
+  versionCount?: number;
+  createdAt: string;
+}
+
 export interface PieceDetail {
   id: string;
   concertId: string;
+  ensembleId: string;
   title: string;
   /** @nullable */
   composer: string | null;
@@ -258,6 +280,11 @@ export interface PieceFile {
   originalFilename: string;
   uploadedAt: string;
   versionNumber: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  pageCount: number | null;
   signedUrl: string;
 }
 

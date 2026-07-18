@@ -16,6 +16,7 @@ export * from './authResult';
 export * from './concert';
 export * from './concertDetail';
 export * from './concertInput';
+export * from './concertPiece';
 export * from './dashboard';
 export * from './ensemble';
 export * from './ensembleDetail';

@@ -15,5 +15,10 @@ export interface PieceFile {
   originalFilename: string;
   uploadedAt: Date;
   versionNumber: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  pageCount: number | null;
   signedUrl: string;
 }

@@ -4,8 +4,10 @@
  */
 
 import { Router } from "express";
+import { PDFDocument } from "pdf-lib";
 import { CreatePieceBody } from "@workspace/api-zod";
 import { getMembership, requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
+import { adminSupabase } from "../lib/supabase.js";
 
 const router = Router();
 const PDF_BUCKET = "piece-pdfs";
@@ -33,6 +35,37 @@ async function createSignedFileUrl(req: Parameters<typeof requestSupabase>[0], s
   const { data, error } = await requestSupabase(req).storage.from(PDF_BUCKET).createSignedUrl(storagePath, SIGNED_URL_SECONDS);
   if (error) throw error;
   return data.signedUrl;
+}
+
+/** Reads a private PDF through the caller's Storage permissions and returns its real page count. */
+async function readPdfPageCount(supabase: ReturnType<typeof requestSupabase>, storagePath: string): Promise<number> {
+  const { data, error } = await supabase.storage.from(PDF_BUCKET).download(storagePath);
+  if (error) throw error;
+  const document = await PDFDocument.load(await data.arrayBuffer(), { ignoreEncryption: true });
+  const pageCount = document.getPageCount();
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1) throw new Error("The PDF does not contain any pages");
+  return pageCount;
+}
+
+/** Backfills legacy rows only after RLS has established that this caller can see the file. */
+async function getOrBackfillPageCount(
+  supabase: ReturnType<typeof requestSupabase>,
+  file: { id: string; storage_path: string; page_count: number | null },
+): Promise<number | null> {
+  if (file.page_count !== null) return file.page_count;
+  try {
+    const pageCount = await readPdfPageCount(supabase, file.storage_path);
+    const { error } = await adminSupabase
+      .from("piece_files")
+      .update({ page_count: pageCount })
+      .eq("id", file.id)
+      .is("page_count", null);
+    if (error) console.error("[piece-files] could not persist PDF page count", error);
+    return pageCount;
+  } catch (error) {
+    console.error("[piece-files] could not determine PDF page count", { fileId: file.id, error });
+    return null;
+  }
 }
 
 /** GET /api/concerts/:concertId/pieces */
@@ -88,7 +121,7 @@ router.get("/pieces/:pieceId", async (req, res) => {
     if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     if (!await requireMember(req, res, result.ensembleId)) return;
     const { piece } = result;
-    res.json({ id: piece.id, concertId: piece.concert_id, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, notes: piece.notes, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at });
+    res.json({ id: piece.id, concertId: piece.concert_id, ensembleId: result.ensembleId, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, notes: piece.notes, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at });
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -102,7 +135,7 @@ router.get("/pieces/:pieceId/files", async (req, res) => {
 
     const { data: files, error } = await requestSupabase(req)
       .from("piece_files")
-      .select("id, piece_id, file_kind, uploader_id, original_filename, storage_path, uploaded_at, version_number")
+      .select("id, piece_id, file_kind, uploader_id, original_filename, storage_path, uploaded_at, version_number, page_count")
       .eq("piece_id", result.piece.id)
       .order("uploaded_at", { ascending: false });
     if (error) throw error;
@@ -115,6 +148,7 @@ router.get("/pieces/:pieceId/files", async (req, res) => {
       originalFilename: file.original_filename,
       uploadedAt: file.uploaded_at,
       versionNumber: file.version_number,
+      pageCount: await getOrBackfillPageCount(requestSupabase(req), file),
       signedUrl: await createSignedFileUrl(req, file.storage_path),
     })));
     res.json({ files: responseFiles, canUploadConductorScore: membership.role === "director", maxUploadBytes: MAX_PDF_BYTES });
@@ -152,6 +186,15 @@ router.post("/pieces/:pieceId/files", async (req, res) => {
       res.status(400).json({ error: "Uploaded object must be a PDF no larger than 25 MB" });
       return;
     }
+    let pageCount: number;
+    try {
+      pageCount = await readPdfPageCount(requestSupabase(req), storagePath);
+    } catch (error) {
+      const { error: cleanupError } = await requestSupabase(req).storage.from(PDF_BUCKET).remove([storagePath]);
+      if (cleanupError) console.error("[piece-files] could not remove unreadable PDF", cleanupError);
+      res.status(400).json({ error: "Uploaded file must be a readable PDF with at least one page" });
+      return;
+    }
 
     const { data: file, error } = await requestSupabase(req).from("piece_files").insert({
       piece_id: result.piece.id,
@@ -159,7 +202,8 @@ router.post("/pieces/:pieceId/files", async (req, res) => {
       uploader_id: req.user!.id,
       original_filename: originalFilename.trim(),
       storage_path: storagePath,
-    }).select("id, piece_id, file_kind, uploader_id, original_filename, storage_path, uploaded_at, version_number").single();
+      page_count: pageCount,
+    }).select("id, piece_id, file_kind, uploader_id, original_filename, storage_path, uploaded_at, version_number, page_count").single();
     if (error) throw error;
     const { error: activityError } = await requestSupabase(req).from("activity_events").insert({
       ensemble_id: result.ensembleId,
@@ -169,8 +213,41 @@ router.post("/pieces/:pieceId/files", async (req, res) => {
       type: "version_uploaded",
       description: `${fileKind === "conductor_score" ? "Uploaded conductor score" : "Uploaded personal part"}: ${file.original_filename}`,
     });
-    if (activityError) throw activityError;
-    res.status(201).json({ id: file.id, pieceId: file.piece_id, fileKind: file.file_kind, uploaderId: file.uploader_id, originalFilename: file.original_filename, uploadedAt: file.uploaded_at, versionNumber: file.version_number, signedUrl: await createSignedFileUrl(req, file.storage_path) });
+    // The file metadata is the source of truth for a completed upload. Activity
+    // is best-effort so a logging-policy mismatch can never turn a successful
+    // upload into a false client-side failure.
+    if (activityError) console.error("[piece-files] could not record upload activity", activityError);
+    res.status(201).json({ id: file.id, pieceId: file.piece_id, fileKind: file.file_kind, uploaderId: file.uploader_id, originalFilename: file.original_filename, uploadedAt: file.uploaded_at, versionNumber: file.version_number, pageCount: file.page_count, signedUrl: await createSignedFileUrl(req, file.storage_path) });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+/** Deletes an authorized PDF's private object and its matching metadata record. */
+router.delete("/pieces/:pieceId/files/:fileId", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    const membership = await getMembership(req, result.ensembleId);
+    if (!membership) { res.status(404).json({ error: "Piece not found" }); return; }
+
+    const supabase = requestSupabase(req);
+    const { data: file, error: fileError } = await supabase
+      .from("piece_files")
+      .select("id, piece_id, file_kind, uploader_id, storage_path")
+      .eq("id", req.params.fileId)
+      .eq("piece_id", result.piece.id)
+      .maybeSingle();
+    if (fileError) throw fileError;
+    if (!file) { res.status(404).json({ error: "PDF file not found" }); return; }
+
+    const mayDelete = membership.role === "director"
+      || (file.file_kind === "musician_part" && file.uploader_id === req.user!.id);
+    if (!mayDelete) { res.status(403).json({ error: "You cannot delete this PDF file" }); return; }
+
+    const { error: storageError } = await supabase.storage.from(PDF_BUCKET).remove([file.storage_path]);
+    if (storageError) throw storageError;
+    const { error: deleteError } = await supabase.from("piece_files").delete().eq("id", file.id);
+    if (deleteError) throw deleteError;
+    res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }
 });
 

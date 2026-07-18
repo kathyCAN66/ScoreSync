@@ -1,8 +1,8 @@
 /**
  * Supabase clients used by the API.
- * The service-role client is reserved for JWT verification. Application data
- * queries use a request-scoped anon-key client with the caller's JWT so RLS
- * remains active on every data access.
+ * The service-role client is reserved for JWT verification and narrowly scoped
+ * server-only maintenance after a request-scoped client has applied RLS.
+ * Application data queries use the caller's JWT so RLS remains active.
  */
 import { createClient } from "@supabase/supabase-js";
 

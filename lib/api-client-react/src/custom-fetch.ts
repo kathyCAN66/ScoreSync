@@ -7,6 +7,7 @@ export type ErrorType<T = unknown> = ApiError<T>;
 export type BodyType<T> = T;
 
 export type AuthTokenGetter = () => Promise<string | null> | string | null;
+export type AuthSessionRefresher = () => Promise<string | null>;
 
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
@@ -17,6 +18,7 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
+let _authSessionRefresher: AuthSessionRefresher | null = null;
 
 /**
  * Set a base URL that is prepended to every relative request URL
@@ -42,6 +44,11 @@ export function setBaseUrl(url: string | null): void {
  */
 export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
   _authTokenGetter = getter;
+}
+
+/** Register the one-shot session refresh used after an authenticated 401. */
+export function setAuthSessionRefresher(refresher: AuthSessionRefresher | null): void {
+  _authSessionRefresher = refresher;
 }
 
 function isRequest(input: RequestInfo | URL): input is Request {
@@ -336,6 +343,7 @@ export async function customFetch<T = unknown>(
   }
 
   const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, headersInit);
+  const hasExplicitAuthorization = headers.has("authorization");
 
   if (
     typeof init.body === "string" &&
@@ -349,18 +357,29 @@ export async function customFetch<T = unknown>(
     headers.set("accept", DEFAULT_JSON_ACCEPT);
   }
 
-  // Attach bearer token when an auth getter is configured and no
-  // Authorization header has been explicitly provided.
-  if (_authTokenGetter && !headers.has("authorization")) {
-    const token = await _authTokenGetter();
-    if (token) {
-      headers.set("authorization", `Bearer ${token}`);
-    }
-  }
-
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  const attachCurrentToken = async () => {
+    // Do not replace a caller-provided Authorization header.
+    if (_authTokenGetter && !hasExplicitAuthorization) {
+      const token = await _authTokenGetter();
+      if (token) headers.set("authorization", `Bearer ${token}`);
+    }
+  };
+
+  await attachCurrentToken();
+  let response = await fetch(input, { ...init, method, headers });
+
+  // Supabase access tokens can expire between route navigation and the API
+  // request. Refresh exactly once, then repeat the same request with the new
+  // token. The configured refresher owns the user-facing failure handling.
+  if (response.status === 401 && _authSessionRefresher && !hasExplicitAuthorization) {
+    const refreshedToken = await _authSessionRefresher();
+    if (refreshedToken) {
+      headers.set("authorization", `Bearer ${refreshedToken}`);
+      response = await fetch(input, { ...init, method, headers });
+    }
+  }
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

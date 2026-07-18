@@ -1653,6 +1653,79 @@ export const useCreatePieceFile = <TError = ErrorType<unknown>,
       return useMutation(getCreatePieceFileMutationOptions(options));
     }
 
+export const getDeletePieceFileUrl = (pieceId: string,
+    fileId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/files/${fileId}`
+}
+
+/**
+ * @summary Delete an authorized private PDF and its metadata record
+ */
+export const deletePieceFile = async (pieceId: string,
+    fileId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeletePieceFileUrl(pieceId,fileId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePieceFileMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePieceFile>>, TError,{pieceId: string;fileId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePieceFile>>, TError,{pieceId: string;fileId: string}, TContext> => {
+
+const mutationKey = ['deletePieceFile'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePieceFile>>, {pieceId: string;fileId: string}> = (props) => {
+          const {pieceId,fileId} = props ?? {};
+
+          return  deletePieceFile(pieceId,fileId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePieceFileMutationResult = NonNullable<Awaited<ReturnType<typeof deletePieceFile>>>
+
+    export type DeletePieceFileMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an authorized private PDF and its metadata record
+ */
+export const useDeletePieceFile = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePieceFile>>, TError,{pieceId: string;fileId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deletePieceFile>>,
+        TError,
+        {pieceId: string;fileId: string},
+        TContext
+      > => {
+      return useMutation(getDeletePieceFileMutationOptions(options));
+    }
+
 export const getGetPieceActivityUrl = (pieceId: string,) => {
 
 

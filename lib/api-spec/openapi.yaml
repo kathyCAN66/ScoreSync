@@ -443,6 +443,26 @@ paths:
               schema:
                 $ref: "#/components/schemas/PieceFile"
 
+  /pieces/{pieceId}/files/{fileId}:
+    delete:
+      operationId: deletePieceFile
+      tags: [pieces]
+      summary: Delete an authorized private PDF and its metadata record
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: PDF deleted
+
   /pieces/{pieceId}/activity:
     get:
       operationId: getPieceActivity
@@ -816,7 +836,7 @@ components:
         pieces:
           type: array
           items:
-            $ref: "#/components/schemas/Piece"
+            $ref: "#/components/schemas/ConcertPiece"
 
     ConcertInput:
       type: object
@@ -834,6 +854,35 @@ components:
           type: string
 
     # ── Piece ──
+    ConcertPiece:
+      type: object
+      required: [id, concertId, title, composer, pageCount, scoreUploaded, createdAt]
+      properties:
+        id:
+          type: string
+        concertId:
+          type: string
+        title:
+          type: string
+        composer:
+          type: ["string", "null"]
+        arranger:
+          type: ["string", "null"]
+        instrument:
+          type: ["string", "null"]
+        pageCount:
+          type: [integer, "null"]
+          minimum: 1
+        scoreUploaded:
+          type: boolean
+        annotationCount:
+          type: integer
+        versionCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
     Piece:
       type: object
       required: [id, concertId, title, composer, pageCount, createdAt]
@@ -862,11 +911,13 @@ components:
 
     PieceDetail:
       type: object
-      required: [id, concertId, title, composer, pageCount, createdAt]
+      required: [id, concertId, ensembleId, title, composer, pageCount, createdAt]
       properties:
         id:
           type: string
         concertId:
+          type: string
+        ensembleId:
           type: string
         title:
           type: string
@@ -903,7 +954,7 @@ components:
 
     PieceFile:
       type: object
-      required: [id, pieceId, fileKind, uploaderId, originalFilename, uploadedAt, versionNumber, signedUrl]
+      required: [id, pieceId, fileKind, uploaderId, originalFilename, uploadedAt, versionNumber, pageCount, signedUrl]
       properties:
         id:
           type: string
@@ -921,6 +972,9 @@ components:
           format: date-time
         versionNumber:
           type: integer
+        pageCount:
+          type: [integer, "null"]
+          minimum: 1
         signedUrl:
           type: string
 

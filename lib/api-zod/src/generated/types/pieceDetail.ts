@@ -9,6 +9,7 @@
 export interface PieceDetail {
   id: string;
   concertId: string;
+  ensembleId: string;
   title: string;
   /** @nullable */
   composer: string | null;

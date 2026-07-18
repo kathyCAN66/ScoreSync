@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'wouter';
-import { useCreatePieceFile, useGetPiece, useListPieceFiles } from '@workspace/api-client-react';
-import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle } from 'lucide-react';
+import { useLocation, useParams } from 'wouter';
+import { useCreatePieceFile, useDeletePieceFile, useGetPiece, useListPieceFiles } from '@workspace/api-client-react';
+import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,16 @@ import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 const PDF_BUCKET = 'piece-pdfs';
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
@@ -17,11 +27,14 @@ type FileKind = 'conductor_score' | 'musician_part';
 
 export default function PieceViewer() {
   const { id } = useParams<{ id: string }>();
+  const [, setLocation] = useLocation();
   const { user } = useAuth();
   const { data: piece, isLoading: pieceLoading } = useGetPiece(id!);
   const { data: fileData, isLoading: filesLoading, isError: filesError, refetch } = useListPieceFiles(id!);
   const createFile = useCreatePieceFile();
+  const deleteFile = useDeletePieceFile();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filePendingDeletion, setFilePendingDeletion] = useState<typeof files[number] | null>(null);
   const [uploadKind, setUploadKind] = useState<FileKind>('musician_part');
   const [uploadState, setUploadState] = useState<{ label: string; progress: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -79,6 +92,19 @@ export default function PieceViewer() {
     }
   }
 
+  async function deletePdf() {
+    if (!id || !filePendingDeletion) return;
+    try {
+      await deleteFile.mutateAsync({ pieceId: id, fileId: filePendingDeletion.id });
+      if (selectedId === filePendingDeletion.id) setSelectedId(null);
+      setFilePendingDeletion(null);
+      await refetch();
+      toast.success('PDF deleted.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not delete the PDF. Please try again.');
+    }
+  }
+
   if (pieceLoading || !piece) return <div className="p-8 w-full"><Skeleton className="h-[80vh] w-full" /></div>;
 
   return (
@@ -86,7 +112,7 @@ export default function PieceViewer() {
       <main className="flex-1 flex flex-col min-w-0">
         <header className="h-16 border-b border-black/10 bg-background flex items-center px-6 shrink-0 justify-between shadow-sm z-10">
           <div className="flex items-center gap-4 min-w-0">
-            <button onClick={() => window.history.back()} className="text-muted-foreground hover:text-primary p-2 -ml-2 rounded-full hover:bg-muted" aria-label="Go back">
+            <button onClick={() => setLocation(`/ensembles/${piece.ensembleId}/concerts/${piece.concertId}`)} className="text-muted-foreground hover:text-primary p-2 -ml-2 rounded-full hover:bg-muted" aria-label="Back to concert">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="min-w-0">
@@ -115,14 +141,20 @@ export default function PieceViewer() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {files.map((file) => (
-            <button key={file.id} onClick={() => setSelectedId(file.id)} className={`w-full text-left rounded-lg border p-3 transition-colors ${selectedFile?.id === file.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}>
-              <div className="flex gap-2"><FileText className="w-4 h-4 mt-0.5 text-primary shrink-0" /><div className="min-w-0">
-                <p className="text-sm font-medium truncate">{file.originalFilename}</p>
-                <p className="text-xs text-muted-foreground mt-1">{file.fileKind === 'conductor_score' ? 'Conductor score' : 'Personal part'} · v{file.versionNumber}</p>
-              </div></div>
-            </button>
-          ))}
+          {files.map((file) => {
+            const canDelete = fileData?.canUploadConductorScore || (file.fileKind === 'musician_part' && file.uploaderId === user?.id);
+            return (
+              <div key={file.id} className={`flex items-start gap-2 rounded-lg border p-3 transition-colors ${selectedFile?.id === file.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}>
+                <button onClick={() => setSelectedId(file.id)} className="flex min-w-0 flex-1 gap-2 text-left">
+                  <FileText className="w-4 h-4 mt-0.5 text-primary shrink-0" /><div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{file.originalFilename}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{file.fileKind === 'conductor_score' ? 'Conductor score' : 'Personal part'} · v{file.versionNumber} · {formatPageCount(file.pageCount)}</p>
+                  </div>
+                </button>
+                {canDelete && <Button type="button" variant="ghost" size="icon" className="shrink-0 text-muted-foreground hover:text-destructive" aria-label={`Delete ${file.originalFilename}`} onClick={() => setFilePendingDeletion(file)}><Trash2 className="h-4 w-4" /></Button>}
+              </div>
+            );
+          })}
           {!filesLoading && files.length === 0 && <p className="text-sm text-center text-muted-foreground py-6">No files you can view yet.</p>}
         </div>
 
@@ -150,10 +182,32 @@ export default function PieceViewer() {
           <p className="text-[11px] text-muted-foreground">PDF only · up to {Math.floor((fileData?.maxUploadBytes ?? MAX_PDF_BYTES) / 1024 / 1024)} MB</p>
         </div>
       </aside>
+
+      <AlertDialog open={Boolean(filePendingDeletion)} onOpenChange={(open) => { if (!open && !deleteFile.isPending) setFilePendingDeletion(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this PDF?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {filePendingDeletion ? `“${filePendingDeletion.originalFilename}” will be permanently deleted from private storage and removed from this piece.` : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteFile.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={deleteFile.isPending} onClick={(event) => { event.preventDefault(); void deletePdf(); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              {deleteFile.isPending ? 'Deleting…' : 'Delete PDF'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="h-full flex items-center justify-center"><div className="text-center p-12 max-w-md bg-background border rounded-xl shadow-sm"><FileWarning className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" /><h3 className="font-bold text-lg mb-2">{title}</h3><p className="text-sm text-muted-foreground">{detail}</p></div></div>;
+}
+
+function formatPageCount(pageCount: number | null) {
+  if (pageCount === null) return 'Page count unavailable';
+  return `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`;
 }
