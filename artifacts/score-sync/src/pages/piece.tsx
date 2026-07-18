@@ -1,137 +1,159 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'wouter';
-import { useGetPiece, useGetPiecePages, useListAnnotations, useListVersions } from '@workspace/api-client-react';
+import { useCreatePieceFile, useGetPiece, useListPieceFiles } from '@workspace/api-client-react';
+import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle } from 'lucide-react';
+import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft, MessageSquare, History, FileWarning, Layers } from 'lucide-react';
-import { format } from 'date-fns';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/lib/supabase';
+
+const PDF_BUCKET = 'piece-pdfs';
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
+
+type FileKind = 'conductor_score' | 'musician_part';
 
 export default function PieceViewer() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const { data: piece, isLoading: pieceLoading } = useGetPiece(id!);
-  const { data: pages, isLoading: pagesLoading } = useGetPiecePages(id!);
-  const { data: annotations } = useListAnnotations(id!);
-  const { data: versions } = useListVersions(id!);
+  const { data: fileData, isLoading: filesLoading, isError: filesError, refetch } = useListPieceFiles(id!);
+  const createFile = useCreatePieceFile();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [uploadKind, setUploadKind] = useState<FileKind>('musician_part');
+  const [uploadState, setUploadState] = useState<{ label: string; progress: number } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const files = fileData?.files ?? [];
+  const selectedFile = useMemo(
+    () => files.find((file) => file.id === selectedId) ?? files[0] ?? null,
+    [files, selectedId],
+  );
+
+  useEffect(() => {
+    if (fileData?.canUploadConductorScore && uploadKind !== 'conductor_score' && !selectedFile) {
+      setUploadKind('conductor_score');
+    }
+  }, [fileData?.canUploadConductorScore, selectedFile, uploadKind]);
+
+  async function uploadPdf(file: File) {
+    if (!id || !user) return;
+    const maxBytes = fileData?.maxUploadBytes ?? MAX_PDF_BYTES;
+    if (!file.name.toLowerCase().endsWith('.pdf') || (file.type && file.type !== 'application/pdf')) {
+      setUploadError('Please choose a PDF file.');
+      return;
+    }
+    if (file.size === 0 || file.size > maxBytes) {
+      setUploadError(`PDFs must be no larger than ${Math.floor(maxBytes / 1024 / 1024)} MB.`);
+      return;
+    }
+
+    setUploadError(null);
+    setUploadState({ label: 'Uploading securely…', progress: 45 });
+    const storagePath = `pieces/${id}/${uploadKind}/${user.id}/${crypto.randomUUID()}.pdf`;
+    const { error: storageError } = await supabase.storage.from(PDF_BUCKET).upload(storagePath, file, {
+      contentType: 'application/pdf',
+      upsert: false,
+    });
+    if (storageError) {
+      setUploadState(null);
+      setUploadError(storageError.message);
+      return;
+    }
+
+    try {
+      setUploadState({ label: 'Creating version record…', progress: 85 });
+      await createFile.mutateAsync({
+        pieceId: id,
+        data: { fileKind: uploadKind, originalFilename: file.name, storagePath },
+      });
+      setUploadState({ label: 'Upload complete', progress: 100 });
+      await refetch();
+      toast.success(`${uploadKind === 'conductor_score' ? 'Conductor score' : 'Personal part'} uploaded.`);
+      window.setTimeout(() => setUploadState(null), 700);
+    } catch (error) {
+      setUploadState(null);
+      setUploadError(error instanceof Error ? error.message : 'The file uploaded but could not be recorded. Please try again.');
+    }
+  }
 
   if (pieceLoading || !piece) return <div className="p-8 w-full"><Skeleton className="h-[80vh] w-full" /></div>;
 
   return (
     <div className="flex h-full overflow-hidden bg-[#e0deda]">
-      {/* Main Viewer Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+      <main className="flex-1 flex flex-col min-w-0">
         <header className="h-16 border-b border-black/10 bg-background flex items-center px-6 shrink-0 justify-between shadow-sm z-10">
-          <div className="flex items-center gap-6">
-            <button 
-              onClick={() => window.history.back()} 
-              className="text-muted-foreground hover:text-primary transition-colors flex items-center justify-center p-2 -ml-2 rounded-full hover:bg-muted"
-            >
+          <div className="flex items-center gap-4 min-w-0">
+            <button onClick={() => window.history.back()} className="text-muted-foreground hover:text-primary p-2 -ml-2 rounded-full hover:bg-muted" aria-label="Go back">
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <div className="h-6 w-px bg-border hidden md:block"></div>
-            <div>
-              <h1 className="font-serif font-bold text-lg leading-tight text-foreground">{piece.title}</h1>
-              <p className="text-xs font-medium text-muted-foreground">{piece.composer}</p>
+            <div className="min-w-0">
+              <h1 className="font-serif font-bold text-lg leading-tight text-foreground truncate">{piece.title}</h1>
+              <p className="text-xs font-medium text-muted-foreground truncate">{piece.composer || 'Score library'}</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-             <Badge variant="outline" className="font-mono text-xs"><Layers className="w-3 h-3 mr-1"/> v{piece.versionCount}</Badge>
-          </div>
+          {selectedFile && <Badge variant="outline" className="font-mono text-xs shrink-0">v{selectedFile.versionNumber}</Badge>}
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 flex flex-col items-center gap-8 pb-32 w-full custom-scrollbar">
-          {pagesLoading && <Skeleton className="w-full max-w-4xl aspect-[1/1.414] shadow-md rounded-md" />}
-          {pages?.length === 0 && (
-            <div className="text-center p-16 mt-12 w-full max-w-md bg-background border rounded-xl shadow-sm">
-              <FileWarning className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" />
-              <h3 className="font-bold text-lg mb-2 text-foreground">No pages available</h3>
-              <p className="text-sm text-muted-foreground">Upload a PDF version to view the sheet music.</p>
+        <div className="flex-1 min-h-0 p-4 bg-muted/30">
+          {filesLoading ? <Skeleton className="w-full h-full" /> : filesError ? (
+            <EmptyState title="Couldn’t load files" detail="Refresh the page and try again." />
+          ) : selectedFile ? (
+            <iframe title={selectedFile.originalFilename} src={selectedFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
+          ) : (
+            <EmptyState title="No PDF available" detail={fileData?.canUploadConductorScore ? 'Upload a conductor score to begin.' : 'Upload your personal PDF part to begin.'} />
+          )}
+        </div>
+      </main>
+
+      <aside className="w-80 lg:w-96 border-l border-black/10 bg-card flex flex-col shrink-0">
+        <div className="p-5 border-b">
+          <h2 className="font-semibold">PDF files</h2>
+          <p className="text-xs text-muted-foreground mt-1">Private files expire from this viewer after 5 minutes; refresh to request a new link.</p>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {files.map((file) => (
+            <button key={file.id} onClick={() => setSelectedId(file.id)} className={`w-full text-left rounded-lg border p-3 transition-colors ${selectedFile?.id === file.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}>
+              <div className="flex gap-2"><FileText className="w-4 h-4 mt-0.5 text-primary shrink-0" /><div className="min-w-0">
+                <p className="text-sm font-medium truncate">{file.originalFilename}</p>
+                <p className="text-xs text-muted-foreground mt-1">{file.fileKind === 'conductor_score' ? 'Conductor score' : 'Personal part'} · v{file.versionNumber}</p>
+              </div></div>
+            </button>
+          ))}
+          {!filesLoading && files.length === 0 && <p className="text-sm text-center text-muted-foreground py-6">No files you can view yet.</p>}
+        </div>
+
+        <div className="p-4 border-t space-y-3 bg-muted/20">
+          <label className="text-sm font-semibold block">Upload PDF</label>
+          {fileData?.canUploadConductorScore && (
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant={uploadKind === 'conductor_score' ? 'default' : 'outline'} onClick={() => setUploadKind('conductor_score')}>Conductor score</Button>
+              <Button type="button" size="sm" variant={uploadKind === 'musician_part' ? 'default' : 'outline'} onClick={() => setUploadKind('musician_part')}>My part</Button>
             </div>
           )}
-          {pages?.map((page) => (
-            <div key={page.pageNumber} className="relative group w-full max-w-4xl shadow-xl bg-white aspect-[1/1.414] mx-auto border border-black/5 ring-1 ring-black/5">
-              <img
-                src={page.imageUrl}
-                alt={`Page ${page.pageNumber}`}
-                className="w-full h-full object-cover"
-                loading="lazy"
-              />
-              <div className="absolute bottom-4 right-4 bg-black/70 backdrop-blur-sm text-white text-xs font-bold px-3 py-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                Page {page.pageNumber}
-              </div>
-            </div>
-          ))}
+          {!fileData?.canUploadConductorScore && <p className="text-xs text-muted-foreground">Your upload is visible only to you and ensemble directors.</p>}
+          <label className="block">
+            <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={Boolean(uploadState)} onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) void uploadPdf(file);
+            }} />
+            <Button type="button" className="w-full" disabled={Boolean(uploadState)} asChild>
+              <span>{uploadState ? <LoaderCircle className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}{uploadState ? uploadState.label : `Upload ${uploadKind === 'conductor_score' ? 'conductor score' : 'my part'}`}</span>
+            </Button>
+          </label>
+          {uploadState && <Progress value={uploadState.progress} className="h-2" aria-label={uploadState.label} />}
+          {uploadError && <p role="alert" className="text-xs text-destructive">{uploadError}</p>}
+          <p className="text-[11px] text-muted-foreground">PDF only · up to {Math.floor((fileData?.maxUploadBytes ?? MAX_PDF_BYTES) / 1024 / 1024)} MB</p>
         </div>
-      </div>
-
-      {/* Right Sidebar - Tabs */}
-      <aside className="w-80 lg:w-96 border-l border-black/10 bg-card flex flex-col shrink-0 shadow-[-4px_0_15px_-5px_rgba(0,0,0,0.05)] z-20">
-        <Tabs defaultValue="annotations" className="flex flex-col h-full">
-          <div className="p-4 border-b bg-card">
-            <TabsList className="grid w-full grid-cols-2 bg-muted/50 p-1 rounded-lg">
-              <TabsTrigger value="annotations" className="rounded-md font-semibold text-xs"><MessageSquare className="w-4 h-4 mr-2" /> Annotations</TabsTrigger>
-              <TabsTrigger value="versions" className="rounded-md font-semibold text-xs"><History className="w-4 h-4 mr-2" /> Versions</TabsTrigger>
-            </TabsList>
-          </div>
-
-          <div className="flex-1 overflow-y-auto bg-muted/10">
-            <TabsContent value="annotations" className="m-0 p-5 space-y-4 focus-visible:outline-none focus-visible:ring-0">
-              <div className="bg-primary/5 text-primary p-4 rounded-xl text-xs font-medium border border-primary/20 shadow-sm mb-6 leading-relaxed">
-                <strong className="block mb-1 text-sm font-bold">Coming soon!</strong> 
-                Drawing annotations directly on the sheet music will be supported. Showing placeholder list for now.
-              </div>
-
-              {annotations?.length === 0 && <p className="text-sm text-muted-foreground text-center mt-10 font-medium">No annotations yet.</p>}
-              {annotations?.map(ann => (
-                <div key={ann.id} className="bg-card border rounded-xl p-4 shadow-sm text-sm transition-shadow hover:shadow-md">
-                  <div className="flex justify-between items-center mb-3">
-                    <Badge variant="secondary" className="text-[10px] uppercase tracking-wider font-bold text-primary bg-primary/10 border-none">
-                      {ann.type.replace('_', ' ')}
-                    </Badge>
-                    <span className="text-xs font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded-sm">Pg {ann.pageNumber}</span>
-                  </div>
-                  <p className="mb-4 text-foreground leading-relaxed">{ann.content}</p>
-                  <div className="flex justify-between items-center text-xs text-muted-foreground font-medium pt-3 border-t">
-                    <div className="flex items-center gap-2">
-                      <Avatar className="w-6 h-6 border">
-                        <AvatarImage src={ann.authorAvatarUrl || ''} />
-                        <AvatarFallback className="bg-muted text-[10px]">{ann.authorName.slice(0, 1)}</AvatarFallback>
-                      </Avatar>
-                      {ann.authorName}
-                    </div>
-                    {format(new Date(ann.createdAt), 'MMM d')}
-                  </div>
-                </div>
-              ))}
-            </TabsContent>
-
-            <TabsContent value="versions" className="m-0 p-5 space-y-4 focus-visible:outline-none focus-visible:ring-0">
-              <div className="bg-primary/5 text-primary p-4 rounded-xl text-xs font-medium border border-primary/20 shadow-sm mb-6 leading-relaxed">
-                <strong className="block mb-1 text-sm font-bold">Uploads coming soon!</strong> 
-                You will be able to upload new PDF versions of this piece. Showing history placeholder for now.
-              </div>
-
-              {versions?.length === 0 && <p className="text-sm text-muted-foreground text-center mt-10 font-medium">No versions available.</p>}
-              {versions?.map(ver => (
-                <div key={ver.id} className="bg-card border rounded-xl p-4 shadow-sm text-sm relative overflow-hidden">
-                  {ver.isCurrent && <div className="absolute top-0 left-0 w-1 h-full bg-accent" />}
-                  <div className="flex justify-between items-start mb-2 pl-2">
-                    <span className="font-bold font-mono text-primary text-base">v{ver.versionNumber}</span>
-                    {ver.isCurrent && <Badge className="text-[10px] bg-accent text-accent-foreground uppercase tracking-widest border-none">Current</Badge>}
-                  </div>
-                  <p className="font-bold text-foreground mb-1 pl-2">{ver.label}</p>
-                  {ver.changelog && <p className="text-muted-foreground text-xs mb-4 pl-2 leading-relaxed">"{ver.changelog}"</p>}
-                  <div className="text-xs text-muted-foreground flex justify-between items-center mt-3 pt-3 border-t">
-                    <span className="font-medium">By {ver.uploadedBy}</span>
-                    <span className="font-mono">{format(new Date(ver.uploadedAt), 'MMM d, yyyy')}</span>
-                  </div>
-                </div>
-              ))}
-            </TabsContent>
-          </div>
-        </Tabs>
       </aside>
     </div>
   );
+}
+
+function EmptyState({ title, detail }: { title: string; detail: string }) {
+  return <div className="h-full flex items-center justify-center"><div className="text-center p-12 max-w-md bg-background border rounded-xl shadow-sm"><FileWarning className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" /><h3 className="font-bold text-lg mb-2">{title}</h3><p className="text-sm text-muted-foreground">{detail}</p></div></div>;
 }

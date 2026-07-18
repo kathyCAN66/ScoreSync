@@ -242,6 +242,49 @@ export interface PiecePage {
   height: number;
 }
 
+export type PieceFileFileKind = typeof PieceFileFileKind[keyof typeof PieceFileFileKind];
+
+
+export const PieceFileFileKind = {
+  conductor_score: 'conductor_score',
+  musician_part: 'musician_part',
+} as const;
+
+export interface PieceFile {
+  id: string;
+  pieceId: string;
+  fileKind: PieceFileFileKind;
+  uploaderId: string;
+  originalFilename: string;
+  uploadedAt: string;
+  versionNumber: number;
+  signedUrl: string;
+}
+
+export interface PieceFilesResponse {
+  files: PieceFile[];
+  canUploadConductorScore: boolean;
+  maxUploadBytes: number;
+}
+
+export type PieceFileInputFileKind = typeof PieceFileInputFileKind[keyof typeof PieceFileInputFileKind];
+
+
+export const PieceFileInputFileKind = {
+  conductor_score: 'conductor_score',
+  musician_part: 'musician_part',
+} as const;
+
+export interface PieceFileInput {
+  fileKind: PieceFileInputFileKind;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  originalFilename: string;
+  storagePath: string;
+}
+
 export interface PieceInput {
   /** @minLength 1 */
   title: string;

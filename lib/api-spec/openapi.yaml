@@ -401,6 +401,48 @@ paths:
                 items:
                   $ref: "#/components/schemas/PiecePage"
 
+  /pieces/{pieceId}/files:
+    get:
+      operationId: listPieceFiles
+      tags: [pieces]
+      summary: List PDF files visible to the caller with short-lived signed URLs
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Visible files and upload permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PieceFilesResponse"
+    post:
+      operationId: createPieceFile
+      tags: [pieces]
+      summary: Register a private PDF upload as the next version
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PieceFileInput"
+      responses:
+        "201":
+          description: Registered PDF file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PieceFile"
+
   /pieces/{pieceId}/activity:
     get:
       operationId: getPieceActivity
@@ -858,6 +900,56 @@ components:
           type: integer
         height:
           type: integer
+
+    PieceFile:
+      type: object
+      required: [id, pieceId, fileKind, uploaderId, originalFilename, uploadedAt, versionNumber, signedUrl]
+      properties:
+        id:
+          type: string
+        pieceId:
+          type: string
+        fileKind:
+          type: string
+          enum: [conductor_score, musician_part]
+        uploaderId:
+          type: string
+        originalFilename:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+        versionNumber:
+          type: integer
+        signedUrl:
+          type: string
+
+    PieceFilesResponse:
+      type: object
+      required: [files, canUploadConductorScore, maxUploadBytes]
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/PieceFile"
+        canUploadConductorScore:
+          type: boolean
+        maxUploadBytes:
+          type: integer
+
+    PieceFileInput:
+      type: object
+      required: [fileKind, originalFilename, storagePath]
+      properties:
+        fileKind:
+          type: string
+          enum: [conductor_score, musician_part]
+        originalFilename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        storagePath:
+          type: string
 
     PieceInput:
       type: object

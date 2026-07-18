@@ -5,9 +5,35 @@
 
 import { Router } from "express";
 import { CreatePieceBody } from "@workspace/api-zod";
-import { requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
+import { getMembership, requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
+const PDF_BUCKET = "piece-pdfs";
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
+const SIGNED_URL_SECONDS = 5 * 60;
+
+type FileKind = "conductor_score" | "musician_part";
+
+function isFileKind(value: unknown): value is FileKind {
+  return value === "conductor_score" || value === "musician_part";
+}
+
+function isSafeOriginalFilename(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 255;
+}
+
+function isExpectedStoragePath(pieceId: string, userId: string, kind: FileKind, value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const escapedPiece = pieceId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escapedUser = userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^pieces/${escapedPiece}/${kind}/${escapedUser}/[a-zA-Z0-9-]+\\.pdf$`, "i").test(value);
+}
+
+async function createSignedFileUrl(req: Parameters<typeof requestSupabase>[0], storagePath: string) {
+  const { data, error } = await requestSupabase(req).storage.from(PDF_BUCKET).createSignedUrl(storagePath, SIGNED_URL_SECONDS);
+  if (error) throw error;
+  return data.signedUrl;
+}
 
 /** GET /api/concerts/:concertId/pieces */
 router.get("/concerts/:concertId/pieces", async (req, res) => {
@@ -63,6 +89,88 @@ router.get("/pieces/:pieceId", async (req, res) => {
     if (!await requireMember(req, res, result.ensembleId)) return;
     const { piece } = result;
     res.json({ id: piece.id, concertId: piece.concert_id, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, notes: piece.notes, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+/** Lists only files the caller may view, each with a short-lived signed URL. */
+router.get("/pieces/:pieceId/files", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    const membership = await getMembership(req, result.ensembleId);
+    if (!membership) { res.status(404).json({ error: "Piece not found" }); return; }
+
+    const { data: files, error } = await requestSupabase(req)
+      .from("piece_files")
+      .select("id, piece_id, file_kind, uploader_id, original_filename, storage_path, uploaded_at, version_number")
+      .eq("piece_id", result.piece.id)
+      .order("uploaded_at", { ascending: false });
+    if (error) throw error;
+
+    const responseFiles = await Promise.all((files ?? []).map(async (file) => ({
+      id: file.id,
+      pieceId: file.piece_id,
+      fileKind: file.file_kind,
+      uploaderId: file.uploader_id,
+      originalFilename: file.original_filename,
+      uploadedAt: file.uploaded_at,
+      versionNumber: file.version_number,
+      signedUrl: await createSignedFileUrl(req, file.storage_path),
+    })));
+    res.json({ files: responseFiles, canUploadConductorScore: membership.role === "director", maxUploadBytes: MAX_PDF_BYTES });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+/** Records a successfully uploaded private Storage object as the next immutable version. */
+router.post("/pieces/:pieceId/files", async (req, res) => {
+  const { fileKind, originalFilename, storagePath } = req.body ?? {};
+  if (!isFileKind(fileKind) || !isSafeOriginalFilename(originalFilename)) {
+    res.status(400).json({ error: "fileKind and originalFilename are required" });
+    return;
+  }
+
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    const membership = await getMembership(req, result.ensembleId);
+    if (!membership) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (fileKind === "conductor_score" && membership.role !== "director") {
+      res.status(403).json({ error: "Director access required to upload a conductor score" });
+      return;
+    }
+    if (!isExpectedStoragePath(result.piece.id, req.user!.id, fileKind, storagePath)) {
+      res.status(400).json({ error: "Invalid storage path" });
+      return;
+    }
+
+    const pathParts = storagePath.split("/");
+    const { data: storedObjects, error: storageError } = await requestSupabase(req).storage.from(PDF_BUCKET).list(pathParts.slice(0, -1).join("/"), { search: pathParts.at(-1) });
+    if (storageError) throw storageError;
+    const stored = storedObjects?.find((object) => object.name === pathParts.at(-1));
+    const metadata = stored?.metadata as { mimetype?: string; size?: number | string } | undefined;
+    if (!stored || metadata?.mimetype !== "application/pdf" || Number(metadata.size) <= 0 || Number(metadata.size) > MAX_PDF_BYTES) {
+      res.status(400).json({ error: "Uploaded object must be a PDF no larger than 25 MB" });
+      return;
+    }
+
+    const { data: file, error } = await requestSupabase(req).from("piece_files").insert({
+      piece_id: result.piece.id,
+      file_kind: fileKind,
+      uploader_id: req.user!.id,
+      original_filename: originalFilename.trim(),
+      storage_path: storagePath,
+    }).select("id, piece_id, file_kind, uploader_id, original_filename, storage_path, uploaded_at, version_number").single();
+    if (error) throw error;
+    const { error: activityError } = await requestSupabase(req).from("activity_events").insert({
+      ensemble_id: result.ensembleId,
+      concert_id: result.piece.concert_id,
+      piece_id: result.piece.id,
+      actor_id: req.user!.id,
+      type: "version_uploaded",
+      description: `${fileKind === "conductor_score" ? "Uploaded conductor score" : "Uploaded personal part"}: ${file.original_filename}`,
+    });
+    if (activityError) throw activityError;
+    res.status(201).json({ id: file.id, pieceId: file.piece_id, fileKind: file.file_kind, uploaderId: file.uploader_id, originalFilename: file.original_filename, uploadedAt: file.uploaded_at, versionNumber: file.version_number, signedUrl: await createSignedFileUrl(req, file.storage_path) });
   } catch (error) { sendDatabaseError(res, error); }
 });
 

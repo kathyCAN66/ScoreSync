@@ -39,6 +39,9 @@ import type {
   JoinEnsembleResult,
   Piece,
   PieceDetail,
+  PieceFile,
+  PieceFileInput,
+  PieceFilesResponse,
   PieceInput,
   PiecePage,
   PieceVersion,
@@ -1500,6 +1503,155 @@ export function useGetPiecePages<TData = Awaited<ReturnType<typeof getPiecePages
 
 
 
+
+export const getListPieceFilesUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/files`
+}
+
+/**
+ * @summary List PDF files visible to the caller with short-lived signed URLs
+ */
+export const listPieceFiles = async (pieceId: string, options?: RequestInit): Promise<PieceFilesResponse> => {
+
+  return customFetch<PieceFilesResponse>(getListPieceFilesUrl(pieceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPieceFilesQueryKey = (pieceId: string,) => {
+    return [
+    `/api/pieces/${pieceId}/files`
+    ] as const;
+    }
+
+
+export const getListPieceFilesQueryOptions = <TData = Awaited<ReturnType<typeof listPieceFiles>>, TError = ErrorType<unknown>>(pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPieceFiles>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPieceFilesQueryKey(pieceId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPieceFiles>>> = ({ signal }) => listPieceFiles(pieceId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pieceId !== null && pieceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPieceFiles>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPieceFilesQueryResult = NonNullable<Awaited<ReturnType<typeof listPieceFiles>>>
+export type ListPieceFilesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List PDF files visible to the caller with short-lived signed URLs
+ */
+
+export function useListPieceFiles<TData = Awaited<ReturnType<typeof listPieceFiles>>, TError = ErrorType<unknown>>(
+ pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPieceFiles>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPieceFilesQueryOptions(pieceId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePieceFileUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/files`
+}
+
+/**
+ * @summary Register a private PDF upload as the next version
+ */
+export const createPieceFile = async (pieceId: string,
+    pieceFileInput: PieceFileInput, options?: RequestInit): Promise<PieceFile> => {
+
+  return customFetch<PieceFile>(getCreatePieceFileUrl(pieceId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(pieceFileInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePieceFileMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPieceFile>>, TError,{pieceId: string;data: BodyType<PieceFileInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPieceFile>>, TError,{pieceId: string;data: BodyType<PieceFileInput>}, TContext> => {
+
+const mutationKey = ['createPieceFile'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPieceFile>>, {pieceId: string;data: BodyType<PieceFileInput>}> = (props) => {
+          const {pieceId,data} = props ?? {};
+
+          return  createPieceFile(pieceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePieceFileMutationResult = NonNullable<Awaited<ReturnType<typeof createPieceFile>>>
+    export type CreatePieceFileMutationBody = BodyType<PieceFileInput>
+    export type CreatePieceFileMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Register a private PDF upload as the next version
+ */
+export const useCreatePieceFile = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPieceFile>>, TError,{pieceId: string;data: BodyType<PieceFileInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createPieceFile>>,
+        TError,
+        {pieceId: string;data: BodyType<PieceFileInput>},
+        TContext
+      > => {
+      return useMutation(getCreatePieceFileMutationOptions(options));
+    }
 
 export const getGetPieceActivityUrl = (pieceId: string,) => {
 

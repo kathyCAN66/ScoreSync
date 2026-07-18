@@ -395,6 +395,58 @@ export const GetPiecePagesResponse = zod.array(GetPiecePagesResponseItem)
 
 
 /**
+ * @summary List PDF files visible to the caller with short-lived signed URLs
+ */
+export const ListPieceFilesParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const ListPieceFilesResponse = zod.object({
+  "files": zod.array(zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "fileKind": zod.enum(['conductor_score', 'musician_part']),
+  "uploaderId": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number(),
+  "signedUrl": zod.string()
+})),
+  "canUploadConductorScore": zod.boolean(),
+  "maxUploadBytes": zod.number()
+})
+
+
+/**
+ * @summary Register a private PDF upload as the next version
+ */
+export const CreatePieceFileParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const createPieceFileBodyOriginalFilenameMax = 255;
+
+
+
+export const CreatePieceFileBody = zod.object({
+  "fileKind": zod.enum(['conductor_score', 'musician_part']),
+  "originalFilename": zod.string().min(1).max(createPieceFileBodyOriginalFilenameMax),
+  "storagePath": zod.string()
+})
+
+export const CreatePieceFileResponse = zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "fileKind": zod.enum(['conductor_score', 'musician_part']),
+  "uploaderId": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number(),
+  "signedUrl": zod.string()
+})
+
+
+/**
  * @summary Recent activity feed for a piece
  */
 export const GetPieceActivityParams = zod.object({
