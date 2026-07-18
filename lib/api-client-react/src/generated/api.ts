@@ -30,13 +30,19 @@ import type {
   Ensemble,
   EnsembleDetail,
   EnsembleInput,
+  EnsembleInstrument,
+  EnsembleInstrumentInput,
   EnsembleMember,
+  EnsembleMemberUpdateInput,
   EnsembleStats,
   ErrorResponse,
   HealthStatus,
   JoinCode,
+  JoinEnsembleCodeInput,
   JoinEnsembleInput,
+  JoinEnsemblePreview,
   JoinEnsembleResult,
+  MyEnsembleMembershipUpdateInput,
   Piece,
   PieceDetail,
   PieceFile,
@@ -525,6 +531,77 @@ export const useJoinEnsemble = <TError = ErrorType<unknown>,
       return useMutation(getJoinEnsembleMutationOptions(options));
     }
 
+export const getPreviewEnsembleJoinUrl = () => {
+
+
+
+
+  return `/api/ensembles/join/preview`
+}
+
+/**
+ * @summary Validate a join code and load that ensemble's instrument catalog
+ */
+export const previewEnsembleJoin = async (joinEnsembleCodeInput: JoinEnsembleCodeInput, options?: RequestInit): Promise<JoinEnsemblePreview> => {
+
+  return customFetch<JoinEnsemblePreview>(getPreviewEnsembleJoinUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(joinEnsembleCodeInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewEnsembleJoinMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewEnsembleJoin>>, TError,{data: BodyType<JoinEnsembleCodeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewEnsembleJoin>>, TError,{data: BodyType<JoinEnsembleCodeInput>}, TContext> => {
+
+const mutationKey = ['previewEnsembleJoin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewEnsembleJoin>>, {data: BodyType<JoinEnsembleCodeInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewEnsembleJoin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewEnsembleJoinMutationResult = NonNullable<Awaited<ReturnType<typeof previewEnsembleJoin>>>
+    export type PreviewEnsembleJoinMutationBody = BodyType<JoinEnsembleCodeInput>
+    export type PreviewEnsembleJoinMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Validate a join code and load that ensemble's instrument catalog
+ */
+export const usePreviewEnsembleJoin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewEnsembleJoin>>, TError,{data: BodyType<JoinEnsembleCodeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof previewEnsembleJoin>>,
+        TError,
+        {data: BodyType<JoinEnsembleCodeInput>},
+        TContext
+      > => {
+      return useMutation(getPreviewEnsembleJoinMutationOptions(options));
+    }
+
 export const getGetEnsembleJoinCodeUrl = (ensembleId: string,) => {
 
 
@@ -974,6 +1051,521 @@ export function useListEnsembleMembers<TData = Awaited<ReturnType<typeof listEns
 
 
 
+
+export const getUpdateEnsembleMemberUrl = (ensembleId: string,
+    memberId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/members/${memberId}`
+}
+
+/**
+ * @summary Update a roster member (Director only)
+ */
+export const updateEnsembleMember = async (ensembleId: string,
+    memberId: string,
+    ensembleMemberUpdateInput: EnsembleMemberUpdateInput, options?: RequestInit): Promise<EnsembleMember> => {
+
+  return customFetch<EnsembleMember>(getUpdateEnsembleMemberUrl(ensembleId,memberId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(ensembleMemberUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateEnsembleMemberMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEnsembleMember>>, TError,{ensembleId: string;memberId: string;data: BodyType<EnsembleMemberUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateEnsembleMember>>, TError,{ensembleId: string;memberId: string;data: BodyType<EnsembleMemberUpdateInput>}, TContext> => {
+
+const mutationKey = ['updateEnsembleMember'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateEnsembleMember>>, {ensembleId: string;memberId: string;data: BodyType<EnsembleMemberUpdateInput>}> = (props) => {
+          const {ensembleId,memberId,data} = props ?? {};
+
+          return  updateEnsembleMember(ensembleId,memberId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateEnsembleMemberMutationResult = NonNullable<Awaited<ReturnType<typeof updateEnsembleMember>>>
+    export type UpdateEnsembleMemberMutationBody = BodyType<EnsembleMemberUpdateInput>
+    export type UpdateEnsembleMemberMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update a roster member (Director only)
+ */
+export const useUpdateEnsembleMember = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEnsembleMember>>, TError,{ensembleId: string;memberId: string;data: BodyType<EnsembleMemberUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateEnsembleMember>>,
+        TError,
+        {ensembleId: string;memberId: string;data: BodyType<EnsembleMemberUpdateInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateEnsembleMemberMutationOptions(options));
+    }
+
+export const getRemoveEnsembleMemberUrl = (ensembleId: string,
+    memberId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/members/${memberId}`
+}
+
+/**
+ * @summary Remove a musician from this ensemble (Director only)
+ */
+export const removeEnsembleMember = async (ensembleId: string,
+    memberId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getRemoveEnsembleMemberUrl(ensembleId,memberId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveEnsembleMemberMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeEnsembleMember>>, TError,{ensembleId: string;memberId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeEnsembleMember>>, TError,{ensembleId: string;memberId: string}, TContext> => {
+
+const mutationKey = ['removeEnsembleMember'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeEnsembleMember>>, {ensembleId: string;memberId: string}> = (props) => {
+          const {ensembleId,memberId} = props ?? {};
+
+          return  removeEnsembleMember(ensembleId,memberId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveEnsembleMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeEnsembleMember>>>
+
+    export type RemoveEnsembleMemberMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Remove a musician from this ensemble (Director only)
+ */
+export const useRemoveEnsembleMember = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeEnsembleMember>>, TError,{ensembleId: string;memberId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof removeEnsembleMember>>,
+        TError,
+        {ensembleId: string;memberId: string},
+        TContext
+      > => {
+      return useMutation(getRemoveEnsembleMemberMutationOptions(options));
+    }
+
+export const getUpdateMyEnsembleMembershipUrl = (ensembleId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/my-membership`
+}
+
+/**
+ * @summary Update the current musician's main instrument for this ensemble
+ */
+export const updateMyEnsembleMembership = async (ensembleId: string,
+    myEnsembleMembershipUpdateInput: MyEnsembleMembershipUpdateInput, options?: RequestInit): Promise<EnsembleMember> => {
+
+  return customFetch<EnsembleMember>(getUpdateMyEnsembleMembershipUrl(ensembleId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(myEnsembleMembershipUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateMyEnsembleMembershipMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyEnsembleMembership>>, TError,{ensembleId: string;data: BodyType<MyEnsembleMembershipUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMyEnsembleMembership>>, TError,{ensembleId: string;data: BodyType<MyEnsembleMembershipUpdateInput>}, TContext> => {
+
+const mutationKey = ['updateMyEnsembleMembership'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMyEnsembleMembership>>, {ensembleId: string;data: BodyType<MyEnsembleMembershipUpdateInput>}> = (props) => {
+          const {ensembleId,data} = props ?? {};
+
+          return  updateMyEnsembleMembership(ensembleId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMyEnsembleMembershipMutationResult = NonNullable<Awaited<ReturnType<typeof updateMyEnsembleMembership>>>
+    export type UpdateMyEnsembleMembershipMutationBody = BodyType<MyEnsembleMembershipUpdateInput>
+    export type UpdateMyEnsembleMembershipMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update the current musician's main instrument for this ensemble
+ */
+export const useUpdateMyEnsembleMembership = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyEnsembleMembership>>, TError,{ensembleId: string;data: BodyType<MyEnsembleMembershipUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateMyEnsembleMembership>>,
+        TError,
+        {ensembleId: string;data: BodyType<MyEnsembleMembershipUpdateInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateMyEnsembleMembershipMutationOptions(options));
+    }
+
+export const getListEnsembleInstrumentsUrl = (ensembleId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/instruments`
+}
+
+/**
+ * @summary List an ensemble's instrument catalog
+ */
+export const listEnsembleInstruments = async (ensembleId: string, options?: RequestInit): Promise<EnsembleInstrument[]> => {
+
+  return customFetch<EnsembleInstrument[]>(getListEnsembleInstrumentsUrl(ensembleId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListEnsembleInstrumentsQueryKey = (ensembleId: string,) => {
+    return [
+    `/api/ensembles/${ensembleId}/instruments`
+    ] as const;
+    }
+
+
+export const getListEnsembleInstrumentsQueryOptions = <TData = Awaited<ReturnType<typeof listEnsembleInstruments>>, TError = ErrorType<unknown>>(ensembleId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listEnsembleInstruments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListEnsembleInstrumentsQueryKey(ensembleId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEnsembleInstruments>>> = ({ signal }) => listEnsembleInstruments(ensembleId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: ensembleId !== null && ensembleId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEnsembleInstruments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListEnsembleInstrumentsQueryResult = NonNullable<Awaited<ReturnType<typeof listEnsembleInstruments>>>
+export type ListEnsembleInstrumentsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List an ensemble's instrument catalog
+ */
+
+export function useListEnsembleInstruments<TData = Awaited<ReturnType<typeof listEnsembleInstruments>>, TError = ErrorType<unknown>>(
+ ensembleId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listEnsembleInstruments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListEnsembleInstrumentsQueryOptions(ensembleId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateEnsembleInstrumentUrl = (ensembleId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/instruments`
+}
+
+/**
+ * @summary Add a custom instrument (Director only)
+ */
+export const createEnsembleInstrument = async (ensembleId: string,
+    ensembleInstrumentInput: EnsembleInstrumentInput, options?: RequestInit): Promise<EnsembleInstrument> => {
+
+  return customFetch<EnsembleInstrument>(getCreateEnsembleInstrumentUrl(ensembleId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(ensembleInstrumentInput)
+  }
+);}
+
+
+
+
+
+export const getCreateEnsembleInstrumentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEnsembleInstrument>>, TError,{ensembleId: string;data: BodyType<EnsembleInstrumentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createEnsembleInstrument>>, TError,{ensembleId: string;data: BodyType<EnsembleInstrumentInput>}, TContext> => {
+
+const mutationKey = ['createEnsembleInstrument'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createEnsembleInstrument>>, {ensembleId: string;data: BodyType<EnsembleInstrumentInput>}> = (props) => {
+          const {ensembleId,data} = props ?? {};
+
+          return  createEnsembleInstrument(ensembleId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateEnsembleInstrumentMutationResult = NonNullable<Awaited<ReturnType<typeof createEnsembleInstrument>>>
+    export type CreateEnsembleInstrumentMutationBody = BodyType<EnsembleInstrumentInput>
+    export type CreateEnsembleInstrumentMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Add a custom instrument (Director only)
+ */
+export const useCreateEnsembleInstrument = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEnsembleInstrument>>, TError,{ensembleId: string;data: BodyType<EnsembleInstrumentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createEnsembleInstrument>>,
+        TError,
+        {ensembleId: string;data: BodyType<EnsembleInstrumentInput>},
+        TContext
+      > => {
+      return useMutation(getCreateEnsembleInstrumentMutationOptions(options));
+    }
+
+export const getUpdateEnsembleInstrumentUrl = (ensembleId: string,
+    instrumentId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/instruments/${instrumentId}`
+}
+
+/**
+ * @summary Rename a custom ensemble instrument (Director only)
+ */
+export const updateEnsembleInstrument = async (ensembleId: string,
+    instrumentId: string,
+    ensembleInstrumentInput: EnsembleInstrumentInput, options?: RequestInit): Promise<EnsembleInstrument> => {
+
+  return customFetch<EnsembleInstrument>(getUpdateEnsembleInstrumentUrl(ensembleId,instrumentId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(ensembleInstrumentInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateEnsembleInstrumentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEnsembleInstrument>>, TError,{ensembleId: string;instrumentId: string;data: BodyType<EnsembleInstrumentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateEnsembleInstrument>>, TError,{ensembleId: string;instrumentId: string;data: BodyType<EnsembleInstrumentInput>}, TContext> => {
+
+const mutationKey = ['updateEnsembleInstrument'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateEnsembleInstrument>>, {ensembleId: string;instrumentId: string;data: BodyType<EnsembleInstrumentInput>}> = (props) => {
+          const {ensembleId,instrumentId,data} = props ?? {};
+
+          return  updateEnsembleInstrument(ensembleId,instrumentId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateEnsembleInstrumentMutationResult = NonNullable<Awaited<ReturnType<typeof updateEnsembleInstrument>>>
+    export type UpdateEnsembleInstrumentMutationBody = BodyType<EnsembleInstrumentInput>
+    export type UpdateEnsembleInstrumentMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Rename a custom ensemble instrument (Director only)
+ */
+export const useUpdateEnsembleInstrument = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEnsembleInstrument>>, TError,{ensembleId: string;instrumentId: string;data: BodyType<EnsembleInstrumentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateEnsembleInstrument>>,
+        TError,
+        {ensembleId: string;instrumentId: string;data: BodyType<EnsembleInstrumentInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateEnsembleInstrumentMutationOptions(options));
+    }
+
+export const getDeleteEnsembleInstrumentUrl = (ensembleId: string,
+    instrumentId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/instruments/${instrumentId}`
+}
+
+/**
+ * @summary Delete an unused custom ensemble instrument (Director only)
+ */
+export const deleteEnsembleInstrument = async (ensembleId: string,
+    instrumentId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteEnsembleInstrumentUrl(ensembleId,instrumentId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteEnsembleInstrumentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEnsembleInstrument>>, TError,{ensembleId: string;instrumentId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteEnsembleInstrument>>, TError,{ensembleId: string;instrumentId: string}, TContext> => {
+
+const mutationKey = ['deleteEnsembleInstrument'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteEnsembleInstrument>>, {ensembleId: string;instrumentId: string}> = (props) => {
+          const {ensembleId,instrumentId} = props ?? {};
+
+          return  deleteEnsembleInstrument(ensembleId,instrumentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteEnsembleInstrumentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEnsembleInstrument>>>
+
+    export type DeleteEnsembleInstrumentMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an unused custom ensemble instrument (Director only)
+ */
+export const useDeleteEnsembleInstrument = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEnsembleInstrument>>, TError,{ensembleId: string;instrumentId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteEnsembleInstrument>>,
+        TError,
+        {ensembleId: string;instrumentId: string},
+        TContext
+      > => {
+      return useMutation(getDeleteEnsembleInstrumentMutationOptions(options));
+    }
 
 export const getListConcertsUrl = (ensembleId: string,) => {
 

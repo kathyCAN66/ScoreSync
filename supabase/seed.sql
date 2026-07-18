@@ -21,8 +21,11 @@ begin
   values ('ScoreSync Demo Ensemble', 'Repeatable development demo data.', '#6e3025', director)
   returning id into demo_ensemble;
 
-  insert into public.ensemble_memberships (ensemble_id, user_id, role, instrument)
-  values (demo_ensemble, musician, 'musician', 'Violin I');
+  insert into public.ensemble_instruments (ensemble_id, name, is_default)
+  values (demo_ensemble, 'Violin I', false);
+
+  insert into public.ensemble_memberships (ensemble_id, user_id, role, grade, main_instrument)
+  values (demo_ensemble, musician, 'musician', '10', 'Violin I');
 
   insert into public.concerts (ensemble_id, title, date, venue, description)
   values (demo_ensemble, 'Demo Concert', current_date + 30, 'ScoreSync Hall', 'A seeded concert folder.')

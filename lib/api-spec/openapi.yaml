@@ -124,6 +124,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/JoinEnsembleResult"
 
+  /ensembles/join/preview:
+    post:
+      operationId: previewEnsembleJoin
+      tags: [ensembles]
+      summary: Validate a join code and load that ensemble's instrument catalog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinEnsembleCodeInput"
+      responses:
+        "200":
+          description: Valid join code and scoped instrument catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinEnsemblePreview"
+
   /ensembles/{ensembleId}/join-code:
     get:
       operationId: getEnsembleJoinCode
@@ -237,6 +256,170 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/EnsembleMember"
+  /ensembles/{ensembleId}/members/{memberId}:
+    patch:
+      operationId: updateEnsembleMember
+      tags: [ensembles]
+      summary: Update a roster member (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnsembleMemberUpdateInput"
+      responses:
+        "200":
+          description: Updated roster member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnsembleMember"
+    delete:
+      operationId: removeEnsembleMember
+      tags: [ensembles]
+      summary: Remove a musician from this ensemble (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Membership removed
+
+  /ensembles/{ensembleId}/my-membership:
+    patch:
+      operationId: updateMyEnsembleMembership
+      tags: [ensembles]
+      summary: Update the current musician's main instrument for this ensemble
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MyEnsembleMembershipUpdateInput"
+      responses:
+        "200":
+          description: Updated roster member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnsembleMember"
+
+  /ensembles/{ensembleId}/instruments:
+    get:
+      operationId: listEnsembleInstruments
+      tags: [ensembles]
+      summary: List an ensemble's instrument catalog
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Instrument catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EnsembleInstrument"
+    post:
+      operationId: createEnsembleInstrument
+      tags: [ensembles]
+      summary: Add a custom instrument (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnsembleInstrumentInput"
+      responses:
+        "201":
+          description: Created custom instrument
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnsembleInstrument"
+
+  /ensembles/{ensembleId}/instruments/{instrumentId}:
+    patch:
+      operationId: updateEnsembleInstrument
+      tags: [ensembles]
+      summary: Rename a custom ensemble instrument (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: instrumentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnsembleInstrumentInput"
+      responses:
+        "200":
+          description: Renamed instrument
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnsembleInstrument"
+    delete:
+      operationId: deleteEnsembleInstrument
+      tags: [ensembles]
+      summary: Delete an unused custom ensemble instrument (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: instrumentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted instrument
 
   # ── CONCERTS ─────────────────────────────────────────────────────────────────
   /ensembles/{ensembleId}/concerts:
@@ -726,7 +909,7 @@ components:
 
     EnsembleMember:
       type: object
-      required: [id, userId, name, email, role, joinedAt]
+      required: [id, userId, name, role, mainInstrument, leadershipTitle, joinedAt]
       properties:
         id:
           type: string
@@ -734,13 +917,16 @@ components:
           type: string
         name:
           type: string
-        email:
-          type: string
         role:
           type: string
-          enum: [director, musician, section_leader]
-        instrument:
+          enum: [director, musician]
+        grade:
           type: ["string", "null"]
+        mainInstrument:
+          type: ["string", "null"]
+        leadershipTitle:
+          type: ["string", "null"]
+          enum: [section_leader, null]
         avatarUrl:
           type: ["string", "null"]
         joinedAt:
@@ -761,12 +947,84 @@ components:
 
     JoinEnsembleInput:
       type: object
+      required: [code, grade, mainInstrument]
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 32
+        grade:
+          type: string
+          minLength: 1
+          maxLength: 32
+        mainInstrument:
+          type: string
+          minLength: 1
+          maxLength: 120
+
+    JoinEnsembleCodeInput:
+      type: object
       required: [code]
       properties:
         code:
           type: string
           minLength: 6
           maxLength: 32
+
+    JoinEnsemblePreview:
+      type: object
+      required: [ensembleId, ensembleName, instruments]
+      properties:
+        ensembleId:
+          type: string
+        ensembleName:
+          type: string
+        instruments:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnsembleInstrument"
+
+    EnsembleMemberUpdateInput:
+      type: object
+      properties:
+        grade:
+          type: ["string", "null"]
+          maxLength: 32
+        mainInstrument:
+          type: ["string", "null"]
+          maxLength: 120
+        leadershipTitle:
+          type: ["string", "null"]
+          enum: [section_leader, null]
+
+    MyEnsembleMembershipUpdateInput:
+      type: object
+      required: [mainInstrument]
+      properties:
+        mainInstrument:
+          type: string
+          minLength: 1
+          maxLength: 120
+
+    EnsembleInstrument:
+      type: object
+      required: [id, name, isDefault]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        isDefault:
+          type: boolean
+
+    EnsembleInstrumentInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
 
     JoinEnsembleResult:
       type: object

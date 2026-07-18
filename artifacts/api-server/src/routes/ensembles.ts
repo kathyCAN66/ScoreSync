@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { randomBytes } from "node:crypto";
-import { CreateEnsembleBody, JoinEnsembleBody } from "@workspace/api-zod";
-import { requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
+import { CreateEnsembleBody, JoinEnsembleBody, UpdateEnsembleMemberBody, CreateEnsembleInstrumentBody, PreviewEnsembleJoinBody, UpdateMyEnsembleMembershipBody } from "@workspace/api-zod";
+import { getMembership, requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
 const JOIN_CODE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -53,6 +53,8 @@ router.post("/ensembles/join", async (req, res) => {
   try {
     const { data, error } = await requestSupabase(req).rpc("join_ensemble_by_code", {
       code_input: parsed.data.code,
+      grade_input: parsed.data.grade,
+      main_instrument_input: parsed.data.mainInstrument,
     });
     if (error) throw error;
     const result = Array.isArray(data) ? data[0] : null;
@@ -71,6 +73,10 @@ router.post("/ensembles/join", async (req, res) => {
       res.status(403).json({ error: "Ensemble directors cannot use their own join code." });
       return;
     }
+    if (joinStatus === "invalid_roster_details") {
+      res.status(400).json({ error: "Choose a grade and an instrument from this ensemble's catalog." });
+      return;
+    }
     if (joinStatus !== "joined" || !joinedEnsembleId || !joinedEnsembleName) {
       console.error("[join ensemble] unexpected RPC result", {
         joinStatus,
@@ -82,6 +88,22 @@ router.post("/ensembles/join", async (req, res) => {
       return;
     }
     res.status(201).json({ ensembleId: joinedEnsembleId, ensembleName: joinedEnsembleName });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/ensembles/join/preview", async (req, res) => {
+  if (req.user!.role !== "musician") { res.status(403).json({ error: "Only musician accounts can join with a code" }); return; }
+  const parsed = PreviewEnsembleJoinBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Enter a valid join code" }); return; }
+  try {
+    const { data, error } = await requestSupabase(req).rpc("get_join_ensemble_catalog_by_code", { code_input: parsed.data.code });
+    if (error) throw error;
+    const rows = (data ?? []) as { join_status: string; ensemble_id: string | null; ensemble_name: string | null; instrument_id: string | null; instrument_name: string | null; is_default: boolean | null }[];
+    const first = rows[0];
+    if (!first || first.join_status === "invalid_code") { res.status(400).json({ error: "That join code is invalid, expired, or has been revoked." }); return; }
+    if (first.join_status === "not_allowed") { res.status(403).json({ error: "Only musician accounts can join with a code" }); return; }
+    if (first.join_status !== "valid" || !first.ensemble_id || !first.ensemble_name) { res.status(500).json({ error: "Unable to load this ensemble's catalog." }); return; }
+    res.json({ ensembleId: first.ensemble_id, ensembleName: first.ensemble_name, instruments: rows.filter((row) => row.instrument_id).map((row) => ({ id: row.instrument_id, name: row.instrument_name, isDefault: row.is_default })) });
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -168,7 +190,9 @@ router.get("/ensembles/:ensembleId/stats", async (req, res) => {
 router.get("/ensembles/:ensembleId/members", async (req, res) => {
   try {
     if (!await requireMember(req, res, req.params.ensembleId)) return;
-    const { data, error } = await requestSupabase(req).from("ensemble_memberships").select("id, user_id, role, instrument, created_at, profiles!ensemble_memberships_user_id_fkey(name, email, avatar_url)").eq("ensemble_id", req.params.ensembleId).order("created_at");
+    const viewerMembership = await getMembership(req, req.params.ensembleId);
+    const canManageRoster = viewerMembership?.role === "director";
+    const { data, error } = await requestSupabase(req).from("ensemble_memberships").select("id, user_id, role, grade, main_instrument, leadership_title, created_at, profiles!ensemble_memberships_user_id_fkey(name, email, avatar_url)").eq("ensemble_id", req.params.ensembleId).order("created_at");
     if (error) throw error;
     res.json((data ?? []).map((member) => {
       const profile = member.profiles as unknown as { name: string; email: string; avatar_url: string | null } | null;
@@ -176,13 +200,156 @@ router.get("/ensembles/:ensembleId/members", async (req, res) => {
         id: member.id,
         userId: member.user_id,
         name: profile?.name ?? "Ensemble member",
-        email: profile?.email ?? "",
         role: member.role,
-        instrument: member.instrument,
+        ...(canManageRoster ? { grade: member.grade } : {}),
+        mainInstrument: member.main_instrument,
+        leadershipTitle: member.leadership_title,
         avatarUrl: profile?.avatar_url ?? null,
         joinedAt: member.created_at,
       };
     }));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.patch("/ensembles/:ensembleId/my-membership", async (req, res) => {
+  try {
+    if (!await requireMember(req, res, req.params.ensembleId)) return;
+    const parsed = UpdateMyEnsembleMembershipBody.safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "Choose a main instrument" }); return; }
+    const mainInstrument = parsed.data.mainInstrument.trim();
+    const supabase = requestSupabase(req);
+    const { data: updated, error: updateError } = await supabase.rpc("update_my_ensemble_main_instrument", { target_ensemble_id: req.params.ensembleId, main_instrument_input: mainInstrument });
+    if (updateError) throw updateError;
+    if (!updated) { res.status(400).json({ error: "Choose an instrument from this ensemble's catalog." }); return; }
+    const { data, error } = await supabase.from("ensemble_memberships")
+      .select("id, user_id, role, main_instrument, leadership_title, created_at, profiles!ensemble_memberships_user_id_fkey(name, avatar_url)")
+      .eq("ensemble_id", req.params.ensembleId).eq("user_id", req.user!.id).single();
+    if (error) throw error;
+    const profile = data.profiles as unknown as { name: string; avatar_url: string | null } | null;
+    res.json({ id: data.id, userId: data.user_id, name: profile?.name ?? "Ensemble member", role: data.role, mainInstrument: data.main_instrument, leadershipTitle: data.leadership_title, avatarUrl: profile?.avatar_url ?? null, joinedAt: data.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/ensembles/:ensembleId/instruments", async (req, res) => {
+  try {
+    if (!await requireMember(req, res, req.params.ensembleId)) return;
+    const { data, error } = await requestSupabase(req)
+      .from("ensemble_instruments")
+      .select("id, name, is_default")
+      .eq("ensemble_id", req.params.ensembleId)
+      .order("name");
+    if (error) throw error;
+    res.json((data ?? []).map((instrument) => ({ id: instrument.id, name: instrument.name, isDefault: instrument.is_default })));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/ensembles/:ensembleId/instruments", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const parsed = CreateEnsembleInstrumentBody.safeParse(req.body);
+    const name = parsed.success ? parsed.data.name.trim() : "";
+    if (!name) { res.status(400).json({ error: "Enter an instrument name" }); return; }
+    const { data, error } = await requestSupabase(req)
+      .from("ensemble_instruments")
+      .insert({ ensemble_id: req.params.ensembleId, name, is_default: false })
+      .select("id, name, is_default")
+      .single();
+    if (error?.code === "23505") { res.status(409).json({ error: "That instrument is already in this ensemble's catalog." }); return; }
+    if (error) throw error;
+    res.status(201).json({ id: data.id, name: data.name, isDefault: data.is_default });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.patch("/ensembles/:ensembleId/instruments/:instrumentId", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const parsed = CreateEnsembleInstrumentBody.safeParse(req.body);
+    const name = parsed.success ? parsed.data.name.trim() : "";
+    if (!name) { res.status(400).json({ error: "Enter an instrument name" }); return; }
+    const supabase = requestSupabase(req);
+    const { data: instrument, error: instrumentError } = await supabase.from("ensemble_instruments")
+      .select("id, is_default").eq("id", req.params.instrumentId).eq("ensemble_id", req.params.ensembleId).maybeSingle();
+    if (instrumentError) throw instrumentError;
+    if (!instrument) { res.status(404).json({ error: "Instrument not found" }); return; }
+    if (instrument.is_default) { res.status(403).json({ error: "Built-in instruments cannot be renamed." }); return; }
+    const { data, error } = await supabase.from("ensemble_instruments")
+      .update({ name }).eq("id", instrument.id).eq("ensemble_id", req.params.ensembleId)
+      .select("id, name, is_default").single();
+    if (error?.code === "23505") { res.status(409).json({ error: "That instrument is already in this ensemble's catalog." }); return; }
+    if (error) throw error;
+    res.json({ id: data.id, name: data.name, isDefault: data.is_default });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/ensembles/:ensembleId/instruments/:instrumentId", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const supabase = requestSupabase(req);
+    const { data: instrument, error: instrumentError } = await supabase.from("ensemble_instruments")
+      .select("id, name, is_default").eq("id", req.params.instrumentId).eq("ensemble_id", req.params.ensembleId).maybeSingle();
+    if (instrumentError) throw instrumentError;
+    if (!instrument) { res.status(404).json({ error: "Instrument not found" }); return; }
+    if (instrument.is_default) { res.status(403).json({ error: "Built-in instruments cannot be deleted." }); return; }
+    const { count, error: useError } = await supabase.from("ensemble_memberships")
+      .select("id", { count: "exact", head: true }).eq("ensemble_id", req.params.ensembleId).eq("main_instrument", instrument.name);
+    if (useError) throw useError;
+    if ((count ?? 0) > 0) { res.status(409).json({ error: `This instrument is assigned to ${count} musician${count === 1 ? "" : "s"}. Reassign affected musicians before deleting it.` }); return; }
+    const { error } = await supabase.from("ensemble_instruments").delete().eq("id", instrument.id).eq("ensemble_id", req.params.ensembleId);
+    if (error?.code === "23503") { res.status(409).json({ error: "This instrument is in use. Reassign affected musicians before deleting it." }); return; }
+    if (error) throw error;
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.patch("/ensembles/:ensembleId/members/:memberId", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const memberId = req.params.memberId;
+    const parsed = UpdateEnsembleMemberBody.safeParse(req.body);
+    if (!memberId || !parsed.success || Object.keys(parsed.data).length === 0) { res.status(400).json({ error: "Provide a roster member and at least one change" }); return; }
+    const supabase = requestSupabase(req);
+    const { data: existing, error: existingError } = await supabase
+      .from("ensemble_memberships")
+      .select("id, user_id, role, grade, main_instrument")
+      .eq("id", memberId).eq("ensemble_id", req.params.ensembleId).maybeSingle();
+    if (existingError) throw existingError;
+    if (!existing) { res.status(404).json({ error: "Roster member not found" }); return; }
+    const update: Record<string, string | null> = {};
+    if (Object.hasOwn(parsed.data, "grade")) update.grade = parsed.data.grade?.trim() || null;
+    if (Object.hasOwn(parsed.data, "mainInstrument")) {
+      const name = parsed.data.mainInstrument?.trim() || null;
+      if (name && !(await supabase.from("ensemble_instruments").select("id").eq("ensemble_id", req.params.ensembleId).eq("name", name).maybeSingle()).data) {
+        res.status(400).json({ error: "Choose an instrument from this ensemble's catalog." }); return;
+      }
+      update.main_instrument = name;
+    }
+    if (Object.hasOwn(parsed.data, "leadershipTitle")) update.leadership_title = parsed.data.leadershipTitle ?? null;
+    const grade = Object.hasOwn(update, "grade") ? update.grade : existing.grade;
+    const instrument = Object.hasOwn(update, "main_instrument") ? update.main_instrument : existing.main_instrument;
+    if (existing.role === "musician" && (!grade || !instrument)) { res.status(400).json({ error: "Musicians must have a grade and main instrument." }); return; }
+    const { data, error } = await supabase.from("ensemble_memberships")
+      .update(update).eq("id", memberId).eq("ensemble_id", req.params.ensembleId)
+      .select("id, user_id, role, grade, main_instrument, leadership_title, created_at, profiles!ensemble_memberships_user_id_fkey(name, email, avatar_url)").single();
+    if (error) throw error;
+    const profile = data.profiles as unknown as { name: string; email: string; avatar_url: string | null } | null;
+    res.json({ id: data.id, userId: data.user_id, name: profile?.name ?? "Ensemble member", role: data.role, grade: data.grade, mainInstrument: data.main_instrument, leadershipTitle: data.leadership_title, avatarUrl: profile?.avatar_url ?? null, joinedAt: data.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/ensembles/:ensembleId/members/:memberId", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const memberId = req.params.memberId;
+    if (!memberId) { res.status(400).json({ error: "Provide a roster member" }); return; }
+    const supabase = requestSupabase(req);
+    const { data: member, error: memberError } = await supabase.from("ensemble_memberships")
+      .select("id, role").eq("id", memberId).eq("ensemble_id", req.params.ensembleId).maybeSingle();
+    if (memberError) throw memberError;
+    if (!member) { res.status(404).json({ error: "Roster member not found" }); return; }
+    if (member.role !== "musician") { res.status(400).json({ error: "Only musician memberships can be removed here." }); return; }
+    const { error } = await supabase.from("ensemble_memberships").delete().eq("id", memberId).eq("ensemble_id", req.params.ensembleId);
+    if (error) throw error;
+    res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }
 });
 

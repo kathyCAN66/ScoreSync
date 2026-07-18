@@ -20,6 +20,7 @@ import {
   useGenerateEnsembleJoinCode,
   useGetEnsembleJoinCode,
   useJoinEnsemble,
+  usePreviewEnsembleJoin,
   useRevokeEnsembleJoinCode,
   getGetDashboardQueryKey,
   getGetEnsembleJoinCodeQueryKey,
@@ -31,29 +32,41 @@ import {
 
 const joinCodeSchema = z.object({
   code: z.string().trim().min(6, 'Enter the full join code').max(32),
+  grade: z.string().trim().min(1, 'Select or enter your grade').max(32),
+  mainInstrument: z.string().trim().min(1, 'Select or search for your main instrument').max(120),
 });
 
 export function JoinEnsembleDialog() {
   const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState<{ ensembleId: string; ensembleName: string; instruments: { id: string; name: string; isDefault: boolean }[] } | null>(null);
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const joinEnsemble = useJoinEnsemble();
+  const previewJoin = usePreviewEnsembleJoin();
   const form = useForm<z.infer<typeof joinCodeSchema>>({
     resolver: zodResolver(joinCodeSchema),
-    defaultValues: { code: '' },
+    defaultValues: { code: '', grade: '', mainInstrument: '' },
   });
 
   const onSubmit = (values: z.infer<typeof joinCodeSchema>) => {
-    joinEnsemble.mutate({ data: { code: values.code.toUpperCase() } }, {
+    joinEnsemble.mutate({ data: { code: values.code.toUpperCase(), grade: values.grade.trim(), mainInstrument: values.mainInstrument.trim() } }, {
       onSuccess: (result) => {
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         queryClient.invalidateQueries({ queryKey: getListEnsemblesQueryKey() });
         toast.success(`Joined ${result.ensembleName}`);
         setOpen(false);
         form.reset();
+        setPreview(null);
         setLocation(`/ensembles/${result.ensembleId}`);
       },
       onError: (err) => toast.error(err.message || 'Unable to join this ensemble'),
+    });
+  };
+  const verifyCode = async () => {
+    if (!await form.trigger('code')) return;
+    previewJoin.mutate({ data: { code: form.getValues('code').toUpperCase() } }, {
+      onSuccess: (result) => { setPreview(result); toast.success(`Code verified for ${result.ensembleName}`); },
+      onError: (err) => toast.error(err.message || 'Unable to verify this join code'),
     });
   };
 
@@ -70,12 +83,29 @@ export function JoinEnsembleDialog() {
             <FormField control={form.control} name="code" render={({ field }) => (
               <FormItem>
                 <FormLabel>Join code</FormLabel>
-                <FormControl><Input className="font-mono uppercase tracking-[0.2em]" placeholder="ABC12345" autoComplete="off" {...field} /></FormControl>
+                <FormControl><Input className="font-mono uppercase tracking-[0.2em]" placeholder="ABC12345" autoComplete="off" {...field} onChange={(event) => { field.onChange(event); setPreview(null); }} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
-            <Button type="submit" className="w-full" disabled={joinEnsemble.isPending}>
-              {joinEnsemble.isPending ? 'Joining…' : 'Join ensemble'}
+            {preview && <><p className="rounded-md bg-muted px-3 py-2 text-sm font-medium">Joining {preview.ensembleName}</p><FormField control={form.control} name="grade" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Grade</FormLabel>
+                <FormControl><Input list="grade-options" placeholder="e.g. 10" autoComplete="off" {...field} /></FormControl>
+                <datalist id="grade-options">{['6', '7', '8', '9', '10', '11', '12', 'College', 'Adult'].map((grade) => <option key={grade} value={grade} />)}</datalist>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <FormField control={form.control} name="mainInstrument" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Main instrument</FormLabel>
+                <FormControl><Input list="ensemble-instruments" placeholder="Search instruments" autoComplete="off" {...field} /></FormControl>
+                <datalist id="ensemble-instruments">{preview.instruments.map((instrument) => <option key={instrument.id} value={instrument.name} />)}</datalist>
+                <p className="text-xs text-muted-foreground">Choose from this ensemble's current instrument catalog.</p>
+                <FormMessage />
+              </FormItem>
+            )} /></>}
+            <Button type={preview ? 'submit' : 'button'} onClick={preview ? undefined : verifyCode} className="w-full" disabled={previewJoin.isPending || joinEnsemble.isPending}>
+              {previewJoin.isPending ? 'Verifying…' : joinEnsemble.isPending ? 'Joining…' : preview ? 'Join ensemble' : 'Verify code'}
             </Button>
           </form>
         </Form>

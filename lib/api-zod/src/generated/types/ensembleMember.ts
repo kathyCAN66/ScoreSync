@@ -5,16 +5,20 @@
  * ScoreSync API — Google Drive for sheet music
  * OpenAPI spec version: 0.1.0
  */
+import type { EnsembleMemberLeadershipTitle } from './ensembleMemberLeadershipTitle';
 import type { EnsembleMemberRole } from './ensembleMemberRole';
 
 export interface EnsembleMember {
   id: string;
   userId: string;
   name: string;
-  email: string;
   role: EnsembleMemberRole;
   /** @nullable */
-  instrument?: string | null;
+  grade?: string | null;
+  /** @nullable */
+  mainInstrument: string | null;
+  /** @nullable */
+  leadershipTitle: EnsembleMemberLeadershipTitle;
   /** @nullable */
   avatarUrl?: string | null;
   joinedAt: Date;

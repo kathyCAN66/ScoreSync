@@ -12,4 +12,14 @@ export interface JoinEnsembleInput {
      * @maxLength 32
      */
   code: string;
+  /**
+     * @minLength 1
+     * @maxLength 32
+     */
+  grade: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  mainInstrument: string;
 }

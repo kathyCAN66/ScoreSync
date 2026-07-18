@@ -135,6 +135,15 @@ export type EnsembleMemberRole = typeof EnsembleMemberRole[keyof typeof Ensemble
 export const EnsembleMemberRole = {
   director: 'director',
   musician: 'musician',
+} as const;
+
+/**
+ * @nullable
+ */
+export type EnsembleMemberLeadershipTitle = typeof EnsembleMemberLeadershipTitle[keyof typeof EnsembleMemberLeadershipTitle] | null;
+
+
+export const EnsembleMemberLeadershipTitle = {
   section_leader: 'section_leader',
 } as const;
 
@@ -142,10 +151,13 @@ export interface EnsembleMember {
   id: string;
   userId: string;
   name: string;
-  email: string;
   role: EnsembleMemberRole;
   /** @nullable */
-  instrument?: string | null;
+  grade?: string | null;
+  /** @nullable */
+  mainInstrument: string | null;
+  /** @nullable */
+  leadershipTitle: EnsembleMemberLeadershipTitle;
   /** @nullable */
   avatarUrl?: string | null;
   joinedAt: string;
@@ -164,6 +176,77 @@ export interface JoinEnsembleInput {
      * @maxLength 32
      */
   code: string;
+  /**
+     * @minLength 1
+     * @maxLength 32
+     */
+  grade: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  mainInstrument: string;
+}
+
+export interface JoinEnsembleCodeInput {
+  /**
+     * @minLength 6
+     * @maxLength 32
+     */
+  code: string;
+}
+
+export interface EnsembleInstrument {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface JoinEnsemblePreview {
+  ensembleId: string;
+  ensembleName: string;
+  instruments: EnsembleInstrument[];
+}
+
+/**
+ * @nullable
+ */
+export type EnsembleMemberUpdateInputLeadershipTitle = typeof EnsembleMemberUpdateInputLeadershipTitle[keyof typeof EnsembleMemberUpdateInputLeadershipTitle] | null;
+
+
+export const EnsembleMemberUpdateInputLeadershipTitle = {
+  section_leader: 'section_leader',
+} as const;
+
+export interface EnsembleMemberUpdateInput {
+  /**
+     * @maxLength 32
+     * @nullable
+     */
+  grade?: string | null;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  mainInstrument?: string | null;
+  /** @nullable */
+  leadershipTitle?: EnsembleMemberUpdateInputLeadershipTitle;
+}
+
+export interface MyEnsembleMembershipUpdateInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  mainInstrument: string;
+}
+
+export interface EnsembleInstrumentInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
 }
 
 export interface JoinEnsembleResult {

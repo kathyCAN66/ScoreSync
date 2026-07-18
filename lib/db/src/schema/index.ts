@@ -1,4 +1,4 @@
-import { date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -28,11 +28,24 @@ export const ensembleMemberships = pgTable("ensemble_memberships", {
   ensembleId: uuid("ensemble_id").notNull().references(() => ensembles.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
   role: text("role").notNull(),
-  instrument: text("instrument"),
+  grade: text("grade"),
+  mainInstrument: text("main_instrument"),
+  leadershipTitle: text("leadership_title"),
   ...timestamps,
 }, (table) => [
   uniqueIndex("ensemble_memberships_ensemble_user_key").on(table.ensembleId, table.userId),
   index("ensemble_memberships_user_ensemble_idx").on(table.userId, table.ensembleId),
+]);
+
+export const ensembleInstruments = pgTable("ensemble_instruments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ensembleId: uuid("ensemble_id").notNull().references(() => ensembles.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  isDefault: boolean("is_default").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("ensemble_instruments_ensemble_id_name_key").on(table.ensembleId, table.name),
+  index("ensemble_instruments_ensemble_name_idx").on(table.ensembleId, table.name),
 ]);
 
 export const concerts = pgTable("concerts", {

@@ -12,5 +12,4 @@ export type EnsembleMemberRole = typeof EnsembleMemberRole[keyof typeof Ensemble
 export const EnsembleMemberRole = {
   director: 'director',
   musician: 'musician',
-  section_leader: 'section_leader',
 } as const;

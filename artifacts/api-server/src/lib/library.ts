@@ -13,7 +13,7 @@ export async function getMembership(req: Request, ensembleId: string) {
     .eq("user_id", req.user!.id)
     .maybeSingle();
   if (error) throw error;
-  return data as { ensemble_id: string; role: "director" | "musician" | "section_leader" } | null;
+  return data as { ensemble_id: string; role: "director" | "musician" } | null;
 }
 
 export async function requireMember(req: Request, res: Response, ensembleId: string): Promise<boolean> {

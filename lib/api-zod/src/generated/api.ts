@@ -111,15 +111,44 @@ export const CreateEnsembleResponse = zod.object({
 export const joinEnsembleBodyCodeMin = 6;
 export const joinEnsembleBodyCodeMax = 32;
 
+export const joinEnsembleBodyGradeMax = 32;
+
+export const joinEnsembleBodyMainInstrumentMax = 120;
+
 
 
 export const JoinEnsembleBody = zod.object({
-  "code": zod.string().min(joinEnsembleBodyCodeMin).max(joinEnsembleBodyCodeMax)
+  "code": zod.string().min(joinEnsembleBodyCodeMin).max(joinEnsembleBodyCodeMax),
+  "grade": zod.string().min(1).max(joinEnsembleBodyGradeMax),
+  "mainInstrument": zod.string().min(1).max(joinEnsembleBodyMainInstrumentMax)
 })
 
 export const JoinEnsembleResponse = zod.object({
   "ensembleId": zod.string(),
   "ensembleName": zod.string()
+})
+
+
+/**
+ * @summary Validate a join code and load that ensemble's instrument catalog
+ */
+export const previewEnsembleJoinBodyCodeMin = 6;
+export const previewEnsembleJoinBodyCodeMax = 32;
+
+
+
+export const PreviewEnsembleJoinBody = zod.object({
+  "code": zod.string().min(previewEnsembleJoinBodyCodeMin).max(previewEnsembleJoinBodyCodeMax)
+})
+
+export const PreviewEnsembleJoinResponse = zod.object({
+  "ensembleId": zod.string(),
+  "ensembleName": zod.string(),
+  "instruments": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "isDefault": zod.boolean()
+}))
 })
 
 
@@ -213,13 +242,157 @@ export const ListEnsembleMembersResponseItem = zod.object({
   "id": zod.string(),
   "userId": zod.string(),
   "name": zod.string(),
-  "email": zod.string(),
-  "role": zod.enum(['director', 'musician', 'section_leader']),
-  "instrument": zod.string().nullish(),
+  "role": zod.enum(['director', 'musician']),
+  "grade": zod.string().nullish(),
+  "mainInstrument": zod.string().nullable(),
+  "leadershipTitle": zod.union([zod.literal('section_leader'),zod.literal(null)]).nullable(),
   "avatarUrl": zod.string().nullish(),
   "joinedAt": zod.coerce.date()
 })
 export const ListEnsembleMembersResponse = zod.array(ListEnsembleMembersResponseItem)
+
+
+/**
+ * @summary Update a roster member (Director only)
+ */
+export const UpdateEnsembleMemberParams = zod.object({
+  "ensembleId": zod.coerce.string(),
+  "memberId": zod.coerce.string()
+})
+
+export const updateEnsembleMemberBodyGradeMax = 32;
+
+export const updateEnsembleMemberBodyMainInstrumentMax = 120;
+
+
+
+export const UpdateEnsembleMemberBody = zod.object({
+  "grade": zod.string().max(updateEnsembleMemberBodyGradeMax).nullish(),
+  "mainInstrument": zod.string().max(updateEnsembleMemberBodyMainInstrumentMax).nullish(),
+  "leadershipTitle": zod.union([zod.literal('section_leader'),zod.literal(null)]).nullish()
+})
+
+export const UpdateEnsembleMemberResponse = zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['director', 'musician']),
+  "grade": zod.string().nullish(),
+  "mainInstrument": zod.string().nullable(),
+  "leadershipTitle": zod.union([zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "avatarUrl": zod.string().nullish(),
+  "joinedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Remove a musician from this ensemble (Director only)
+ */
+export const RemoveEnsembleMemberParams = zod.object({
+  "ensembleId": zod.coerce.string(),
+  "memberId": zod.coerce.string()
+})
+
+export const RemoveEnsembleMemberResponse = zod.void()
+
+
+/**
+ * @summary Update the current musician's main instrument for this ensemble
+ */
+export const UpdateMyEnsembleMembershipParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const updateMyEnsembleMembershipBodyMainInstrumentMax = 120;
+
+
+
+export const UpdateMyEnsembleMembershipBody = zod.object({
+  "mainInstrument": zod.string().min(1).max(updateMyEnsembleMembershipBodyMainInstrumentMax)
+})
+
+export const UpdateMyEnsembleMembershipResponse = zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['director', 'musician']),
+  "grade": zod.string().nullish(),
+  "mainInstrument": zod.string().nullable(),
+  "leadershipTitle": zod.union([zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "avatarUrl": zod.string().nullish(),
+  "joinedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List an ensemble's instrument catalog
+ */
+export const ListEnsembleInstrumentsParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const ListEnsembleInstrumentsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "isDefault": zod.boolean()
+})
+export const ListEnsembleInstrumentsResponse = zod.array(ListEnsembleInstrumentsResponseItem)
+
+
+/**
+ * @summary Add a custom instrument (Director only)
+ */
+export const CreateEnsembleInstrumentParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const createEnsembleInstrumentBodyNameMax = 120;
+
+
+
+export const CreateEnsembleInstrumentBody = zod.object({
+  "name": zod.string().min(1).max(createEnsembleInstrumentBodyNameMax)
+})
+
+export const CreateEnsembleInstrumentResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "isDefault": zod.boolean()
+})
+
+
+/**
+ * @summary Rename a custom ensemble instrument (Director only)
+ */
+export const UpdateEnsembleInstrumentParams = zod.object({
+  "ensembleId": zod.coerce.string(),
+  "instrumentId": zod.coerce.string()
+})
+
+export const updateEnsembleInstrumentBodyNameMax = 120;
+
+
+
+export const UpdateEnsembleInstrumentBody = zod.object({
+  "name": zod.string().min(1).max(updateEnsembleInstrumentBodyNameMax)
+})
+
+export const UpdateEnsembleInstrumentResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "isDefault": zod.boolean()
+})
+
+
+/**
+ * @summary Delete an unused custom ensemble instrument (Director only)
+ */
+export const DeleteEnsembleInstrumentParams = zod.object({
+  "ensembleId": zod.coerce.string(),
+  "instrumentId": zod.coerce.string()
+})
+
+export const DeleteEnsembleInstrumentResponse = zod.void()
 
 
 /**
