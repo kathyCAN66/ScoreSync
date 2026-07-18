@@ -27,6 +27,8 @@ if (!basePath) {
   );
 }
 
+const apiOrigin = process.env.API_ORIGIN ?? 'http://127.0.0.1:3001';
+
 export default defineConfig({
   base: basePath,
   plugins: [
@@ -71,6 +73,12 @@ export default defineConfig({
     allowedHosts: true,
     fs: {
       strict: true,
+    },
+    proxy: {
+      '/api': {
+        target: apiOrigin,
+        changeOrigin: true,
+      },
     },
   },
   preview: {

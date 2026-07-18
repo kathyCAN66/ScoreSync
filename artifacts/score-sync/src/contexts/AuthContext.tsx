@@ -19,8 +19,9 @@ interface AuthContextType {
   user: AppUser | null;
   isAuthenticated: boolean;
   isDirector: boolean;
-  /** True while the initial Supabase session is being resolved on page load. */
+  /** True while the Supabase session or its profile is being resolved. */
   isLoading: boolean;
+  profileError: string | null;
   signUp: (email: string, password: string, name: string, role: UserRole) => Promise<{ needsConfirmation: boolean }>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -34,7 +35,9 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
+  const [hasSession, setHasSession] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [, setLocation] = useLocation();
 
   // Ref so the auth token getter can always read the latest session token
@@ -92,12 +95,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       avatar_url: null,
     });
 
-    if (error) {
+    // A database trigger may have created the same profile between the read
+    // above and this recovery attempt. In either case, read the persisted row
+    // so the app uses the selected metadata rather than a local approximation.
+    if (error && error.code !== '23505') {
       console.error('[AuthContext] Failed to create profile from metadata:', error.message);
       return null;
     }
 
-    return { id: userId, email, name, role: role as UserRole, avatarUrl: null };
+    return fetchProfile(userId, email);
   }
 
   // ── Auth state listener ───────────────────────────────────────────────────
@@ -107,28 +113,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // so it doubles as the session-hydration mechanism on page load.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      accessTokenRef.current = session?.access_token ?? null;
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Do not await Supabase calls inside its auth-state callback: profile
+      // hydration uses the same client and can block this notification.
+      window.setTimeout(async () => {
+        // A credential sign-in can resolve before its profile query does. Keep
+        // protected routes in their loading state until that query completes.
+        setIsLoading(true);
+        accessTokenRef.current = session?.access_token ?? null;
+        setHasSession(!!session?.user);
+        setProfileError(null);
 
-      if (session?.user) {
-        const { id, email = '', user_metadata } = session.user;
+        if (session?.user) {
+          const { id, email = '', user_metadata } = session.user;
 
-        let profile = await fetchProfile(id, email);
+          let profile = await fetchProfile(id, email);
 
-        // Profile missing — this happens on the first SIGNED_IN after email
-        // confirmation when email confirmation is enabled.  The profile
-        // couldn't be inserted at signup time because there was no session
-        // (RLS requires auth.uid() = id).  Recover it now from user_metadata.
-        if (!profile && user_metadata) {
-          profile = await createProfileFromMetadata(id, email, user_metadata);
+          // Profile missing — this happens on the first SIGNED_IN after email
+          // confirmation when email confirmation is enabled.  The profile
+          // couldn't be inserted at signup time because there was no session
+          // (RLS requires auth.uid() = id).  Recover it now from user_metadata.
+          if (!profile && user_metadata) {
+            profile = await createProfileFromMetadata(id, email, user_metadata);
+          }
+
+          if (profile) {
+            setUser(profile);
+          } else {
+            setUser(null);
+            setProfileError(
+              'Your account is signed in, but its ScoreSync profile could not be loaded. Please contact support.',
+            );
+          }
+        } else {
+          setUser(null);
         }
 
-        setUser(profile);
-      } else {
-        setUser(null);
-      }
-
-      setIsLoading(false);
+        setIsLoading(false);
+      }, 0);
     });
 
     return () => subscription.unsubscribe();
@@ -188,14 +210,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = async (email: string, password: string): Promise<void> => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(error.message);
-    // onAuthStateChange fires → state updated automatically.
+    if (!data.session) throw new Error('Login failed: no session returned.');
+
+    // Mark the route as authenticated before returning to the login page so
+    // its explicit /dashboard navigation cannot race the profile hydrator.
+    accessTokenRef.current = data.session.access_token;
+    setHasSession(true);
+    setIsLoading(true);
   };
 
   const logout = async (): Promise<void> => {
     await supabase.auth.signOut();
     setUser(null);
+    setHasSession(false);
+    setProfileError(null);
     accessTokenRef.current = null;
     setLocation('/login');
   };
@@ -204,9 +234,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
-        isAuthenticated: !!user,
+        isAuthenticated: hasSession,
         isDirector: user?.role === 'director',
         isLoading,
+        profileError,
         signUp,
         login,
         logout,

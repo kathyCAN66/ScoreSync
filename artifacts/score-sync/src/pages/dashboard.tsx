@@ -11,6 +11,11 @@ import { FolderHeart, Users, Music } from 'lucide-react';
 export default function Dashboard() {
   const { isDirector, user } = useAuth();
   const { data, isLoading } = useGetDashboard();
+  const dashboard = {
+    ensembles: Array.isArray(data?.ensembles) ? data.ensembles : [],
+    recentActivity: Array.isArray(data?.recentActivity) ? data.recentActivity : [],
+    stats: data?.stats ?? { totalEnsembles: 0, totalConcerts: 0, totalPieces: 0 },
+  };
 
   if (isLoading) return (
     <div className="p-8 space-y-8 max-w-7xl mx-auto w-full">
@@ -39,7 +44,7 @@ export default function Dashboard() {
             <Users className="w-4 h-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <p className="text-4xl font-serif font-bold text-foreground">{data?.stats.totalEnsembles}</p>
+            <p className="text-4xl font-serif font-bold text-foreground">{dashboard.stats.totalEnsembles}</p>
           </CardContent>
         </Card>
         <Card className="shadow-sm border-primary/10">
@@ -48,7 +53,7 @@ export default function Dashboard() {
             <FolderHeart className="w-4 h-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <p className="text-4xl font-serif font-bold text-foreground">{data?.stats.totalConcerts}</p>
+            <p className="text-4xl font-serif font-bold text-foreground">{dashboard.stats.totalConcerts}</p>
           </CardContent>
         </Card>
         <Card className="shadow-sm border-primary/10">
@@ -57,7 +62,7 @@ export default function Dashboard() {
             <Music className="w-4 h-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <p className="text-4xl font-serif font-bold text-foreground">{data?.stats.totalPieces}</p>
+            <p className="text-4xl font-serif font-bold text-foreground">{dashboard.stats.totalPieces}</p>
           </CardContent>
         </Card>
       </div>
@@ -65,15 +70,15 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
         <div className="lg:col-span-2 space-y-6">
           <h2 className="text-2xl font-serif font-bold text-foreground mb-4">Your Ensembles</h2>
-          {data?.ensembles.length === 0 ? (
+          {dashboard.ensembles.length === 0 ? (
             <div className="text-center p-16 border border-dashed rounded-xl bg-muted/20 text-muted-foreground">
               <Users className="w-12 h-12 mx-auto mb-4 opacity-20" />
-              <p className="text-lg font-medium text-foreground">No ensembles yet.</p>
-              <p className="text-sm">Join an ensemble or create your own.</p>
+              <p className="text-lg font-medium text-foreground">Your library is ready for its first ensemble.</p>
+              <p className="text-sm mt-1">Join an ensemble or create one to organize concerts and music.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {data?.ensembles.map(ens => (
+              {dashboard.ensembles.map(ens => (
                 <Link key={ens.id} href={`/ensembles/${ens.id}`} className="block group">
                   <Card className="h-full hover:-translate-y-1 hover:shadow-md transition-all duration-200 cursor-pointer overflow-hidden border-transparent hover:border-primary/20">
                     <div className="h-3 w-full" style={{ backgroundColor: ens.coverColor || '#ccc' }} />
@@ -95,10 +100,10 @@ export default function Dashboard() {
         <div className="lg:col-span-1">
           <h2 className="text-2xl font-serif font-bold text-foreground mb-6">Recent Activity</h2>
           <div className="space-y-4">
-            {data?.recentActivity.length === 0 ? (
+            {dashboard.recentActivity.length === 0 ? (
               <p className="text-muted-foreground text-sm italic p-4 bg-muted/20 rounded-lg text-center">No recent activity.</p>
             ) : (
-              data?.recentActivity.map(act => (
+              dashboard.recentActivity.map(act => (
                 <div key={act.id} className="p-4 bg-card border rounded-xl shadow-sm relative pl-6 overflow-hidden">
                   <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary/20" />
                   <p className="text-sm font-medium text-foreground leading-snug">{act.description}</p>

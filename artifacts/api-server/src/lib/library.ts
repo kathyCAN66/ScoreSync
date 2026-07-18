@@ -37,6 +37,23 @@ export async function requireDirector(req: Request, res: Response, ensembleId: s
 }
 
 export function sendDatabaseError(res: Response, error: unknown) {
-  const message = error instanceof Error ? error.message : "Database request failed";
+  const databaseError = error as {
+    code?: unknown;
+    details?: unknown;
+    hint?: unknown;
+    message?: unknown;
+  };
+  const message = error instanceof Error
+    ? error.message
+    : typeof databaseError.message === "string"
+      ? databaseError.message
+      : "Database request failed";
+
+  console.error("[database] request failed", {
+    code: databaseError.code,
+    details: databaseError.details,
+    hint: databaseError.hint,
+    message,
+  });
   res.status(500).json({ error: message });
 }

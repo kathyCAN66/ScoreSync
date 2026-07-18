@@ -38,7 +38,7 @@ type SignUpValues = z.infer<typeof signUpSchema>;
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function Login() {
-  const { login, signUp, isAuthenticated } = useAuth();
+  const { login, signUp, isAuthenticated, isLoading } = useAuth();
   const [, setLocation] = useLocation();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [isPending, setIsPending] = useState(false);
@@ -46,8 +46,8 @@ export default function Login() {
   const [pendingEmail, setPendingEmail] = useState('');
 
   React.useEffect(() => {
-    if (isAuthenticated) setLocation('/dashboard');
-  }, [isAuthenticated, setLocation]);
+    if (!isLoading && isAuthenticated) setLocation('/dashboard');
+  }, [isAuthenticated, isLoading, setLocation]);
 
   // ── Sign-in form ───────────────────────────────────────────────────────────
 
@@ -60,6 +60,7 @@ export default function Login() {
     setIsPending(true);
     try {
       await login(values.email, values.password);
+      setLocation('/dashboard');
       toast.success('Welcome back to ScoreSync!');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Login failed');

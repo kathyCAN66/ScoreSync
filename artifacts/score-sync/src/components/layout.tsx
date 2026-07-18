@@ -7,12 +7,13 @@ import { LayoutDashboard, LogOut, Music, Users } from 'lucide-react';
 import { useListEnsembles } from '@workspace/api-client-react';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout, isAuthenticated, isLoading } = useAuth();
+  const { user, logout, isAuthenticated, isLoading, profileError } = useAuth();
   const [location, setLocation] = useLocation();
   
   // Use enabled to prevent fetching before we are fully authenticated and hydrated
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: ensembles } = useListEnsembles({ query: { enabled: isAuthenticated } as any });
+  const { data: ensembles } = useListEnsembles({ query: { enabled: isAuthenticated && !isLoading && !profileError } as any });
+  const safeEnsembles = Array.isArray(ensembles) ? ensembles : [];
 
   // Guard against unauthenticated access — but wait until the initial
   // Supabase session check resolves so we don't flash-redirect on page load.
@@ -34,6 +35,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   if (!isAuthenticated) return null;
+
+  if (profileError) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background p-6">
+        <div className="max-w-md text-center">
+          <h1 className="text-2xl font-semibold">Profile unavailable</h1>
+          <p className="mt-3 text-muted-foreground">{profileError}</p>
+          <Button className="mt-6" onClick={logout}>Log out</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -61,7 +74,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             My Ensembles
           </div>
           
-          {ensembles?.map(e => {
+          {safeEnsembles.map(e => {
             const isActive = location.startsWith(`/ensembles/${e.id}`);
             return (
               <Link 
