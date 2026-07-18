@@ -5,7 +5,6 @@ import * as z from 'zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Copy, Link2, Plus, RefreshCw } from 'lucide-react';
-import { useLocation } from 'wouter';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -39,7 +38,6 @@ const joinCodeSchema = z.object({
 export function JoinEnsembleDialog() {
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<{ ensembleId: string; ensembleName: string; instruments: { id: string; name: string; isDefault: boolean }[] } | null>(null);
-  const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const joinEnsemble = useJoinEnsemble();
   const previewJoin = usePreviewEnsembleJoin();
@@ -53,11 +51,10 @@ export function JoinEnsembleDialog() {
       onSuccess: (result) => {
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         queryClient.invalidateQueries({ queryKey: getListEnsemblesQueryKey() });
-        toast.success(`Joined ${result.ensembleName}`);
+        toast.success(`Your claim for ${result.ensembleName} is pending director confirmation.`);
         setOpen(false);
         form.reset();
         setPreview(null);
-        setLocation(`/ensembles/${result.ensembleId}`);
       },
       onError: (err) => toast.error(err.message || 'Unable to join this ensemble'),
     });

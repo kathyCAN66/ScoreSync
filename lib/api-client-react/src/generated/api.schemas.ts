@@ -249,9 +249,97 @@ export interface EnsembleInstrumentInput {
   name: string;
 }
 
+export type RosterImportInputRecordsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  studentName: string;
+  /**
+     * @minLength 1
+     * @maxLength 32
+     */
+  grade: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  mainInstrument: string;
+};
+
+export interface RosterImportInput {
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     */
+  records: RosterImportInputRecordsItem[];
+}
+
+export interface RosterImportResult {
+  importedCount: number;
+}
+
+export interface RosterClaimReviewInput {
+  approve: boolean;
+}
+
+export type RosterClaimReviewResultStatus = typeof RosterClaimReviewResultStatus[keyof typeof RosterClaimReviewResultStatus];
+
+
+export const RosterClaimReviewResultStatus = {
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface RosterClaimReviewResult {
+  status: RosterClaimReviewResultStatus;
+}
+
+export type RosterRecordSource = typeof RosterRecordSource[keyof typeof RosterRecordSource];
+
+
+export const RosterRecordSource = {
+  imported: 'imported',
+  unlisted: 'unlisted',
+} as const;
+
+export type RosterRecordClaimStatus = typeof RosterRecordClaimStatus[keyof typeof RosterRecordClaimStatus];
+
+
+export const RosterRecordClaimStatus = {
+  unclaimed: 'unclaimed',
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface RosterRecord {
+  id: string;
+  studentName: string;
+  grade: string;
+  mainInstrument: string;
+  source: RosterRecordSource;
+  claimStatus: RosterRecordClaimStatus;
+  /** @nullable */
+  claimantName?: string | null;
+  /** @nullable */
+  memberId?: string | null;
+  /** @nullable */
+  memberName?: string | null;
+  createdAt: string;
+}
+
+export type JoinEnsembleResultStatus = typeof JoinEnsembleResultStatus[keyof typeof JoinEnsembleResultStatus];
+
+
+export const JoinEnsembleResultStatus = {
+  pending_confirmation: 'pending_confirmation',
+} as const;
+
 export interface JoinEnsembleResult {
   ensembleId: string;
   ensembleName: string;
+  status: JoinEnsembleResultStatus;
 }
 
 export interface JoinCode {

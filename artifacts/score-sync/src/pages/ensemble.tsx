@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'wouter';
-import { useGetEnsemble, useGetEnsembleStats, useListEnsembleMembers, useListEnsembleInstruments, useCreateEnsembleInstrument, useUpdateEnsembleInstrument, useDeleteEnsembleInstrument, useUpdateEnsembleMember, useUpdateMyEnsembleMembership, useRemoveEnsembleMember, getListEnsembleMembersQueryKey, getListEnsembleInstrumentsQueryKey } from '@workspace/api-client-react';
+import { useGetEnsemble, useGetEnsembleStats, useListEnsembleMembers, useListEnsembleInstruments, useCreateEnsembleInstrument, useUpdateEnsembleInstrument, useDeleteEnsembleInstrument, useUpdateEnsembleMember, useUpdateMyEnsembleMembership, useRemoveEnsembleMember, useImportEnsembleRoster, useListEnsembleRosterRecords, useReviewEnsembleRosterClaim, getListEnsembleMembersQueryKey, getListEnsembleInstrumentsQueryKey, getListEnsembleRosterRecordsQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -49,6 +49,7 @@ export default function EnsembleDetail() {
             </div>
 
             {isDirector && <JoinCodeManager ensembleId={ensemble.id} />}
+            {isDirector && <RosterImportPanel ensembleId={ensemble.id} instruments={instruments ?? []} />}
 
             {stats && (
               <div className="flex flex-wrap gap-4 mt-8">
@@ -113,6 +114,100 @@ export default function EnsembleDetail() {
       </aside>
     </div>
   );
+}
+
+type CsvRosterRow = { line: number; studentName: string; grade: string; mainInstrument: string; skipped: boolean; parseError?: string };
+const canonical = (value: string) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = []; let field = ''; let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quoted && char === '"' && text[index + 1] === '"') { field += char; index += 1; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === ',' && !quoted) { row.push(field); field = ''; }
+    else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && text[index + 1] === '\n') index += 1;
+      row.push(field); if (row.some((value) => value.trim())) rows.push(row); row = []; field = '';
+    } else field += char;
+  }
+  if (quoted) throw new Error('CSV has an unclosed quoted value.');
+  row.push(field); if (row.some((value) => value.trim())) rows.push(row);
+  return rows;
+}
+
+function RosterImportPanel({ ensembleId, instruments }: { ensembleId: string; instruments: { id: string; name: string }[] }) {
+  const [rows, setRows] = useState<CsvRosterRow[]>([]);
+  const [fileError, setFileError] = useState('');
+  const queryClient = useQueryClient();
+  const importRoster = useImportEnsembleRoster();
+  const reviewClaim = useReviewEnsembleRosterClaim();
+  const { data: records } = useListEnsembleRosterRecords(ensembleId);
+  const catalog = new Map(instruments.map((instrument) => [canonical(instrument.name), instrument.name]));
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: getListEnsembleRosterRecordsQueryKey(ensembleId) });
+    queryClient.invalidateQueries({ queryKey: getListEnsembleMembersQueryKey(ensembleId) });
+  };
+  const rowIssue = (row: CsvRosterRow, allRows = rows) => {
+    if (row.parseError) return row.parseError;
+    if (!row.studentName.trim() || !row.grade.trim() || !row.mainInstrument.trim()) return 'Name, grade, and main instrument are required';
+    if (!catalog.has(canonical(row.mainInstrument))) return 'Unknown instrument';
+    if (allRows.filter((item) => !item.skipped && canonical(item.studentName) === canonical(row.studentName)).length > 1) return 'Duplicate student name';
+    return '';
+  };
+  const loadFile = async (file?: File) => {
+    if (!file) return;
+    setFileError('');
+    if (!file.name.toLocaleLowerCase().endsWith('.csv')) { setFileError('Upload a .csv file exported from Google Sheets.'); return; }
+    try {
+      const parsed = parseCsv(await file.text());
+      const headers = parsed.shift()?.map(canonical) ?? [];
+      const required = ['student name', 'grade', 'main instrument'];
+      if (required.some((header) => !headers.includes(header))) { setFileError('Required headers: student name, grade, main instrument.'); setRows([]); return; }
+      const indexes = required.map((header) => headers.indexOf(header));
+      setRows(parsed.map((values, index) => ({ line: index + 2, studentName: values[indexes[0]]?.trim() ?? '', grade: values[indexes[1]]?.trim() ?? '', mainInstrument: values[indexes[2]]?.trim() ?? '', skipped: false })));
+    } catch (error) { setFileError(error instanceof Error ? error.message : 'Unable to read CSV.'); }
+  };
+  const updateRow = (index: number, key: keyof Pick<CsvRosterRow, 'studentName' | 'grade' | 'mainInstrument' | 'skipped'>, value: string | boolean) => setRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row));
+  const readyRows = rows.filter((row) => !row.skipped && !rowIssue(row));
+  const importRows = () => importRoster.mutate({ ensembleId, data: { records: readyRows.map((row) => ({ studentName: row.studentName.trim(), grade: row.grade.trim(), mainInstrument: catalog.get(canonical(row.mainInstrument))! })) } }, {
+    onSuccess: (result) => { toast.success(`Imported ${result.importedCount} roster record${result.importedCount === 1 ? '' : 's'}.`); setRows([]); refresh(); },
+    onError: (error) => toast.error(error.message || 'Unable to import roster'),
+  });
+  const rosterStatus = (record: NonNullable<typeof records>[number]) => {
+    if (record.claimStatus === 'approved') return 'Joined';
+    if (record.source === 'unlisted') return 'Unlisted request';
+    if (record.claimStatus === 'pending') return 'Pending confirmation';
+    return 'Not yet joined';
+  };
+  const statusRank = (record: NonNullable<typeof records>[number]) => {
+    if (record.source === 'unlisted' && record.claimStatus !== 'approved') return 0;
+    if (record.claimStatus === 'pending') return 1;
+    if (record.claimStatus === 'approved') return 2;
+    return 3;
+  };
+  const sortedRecords = [...(records ?? [])].sort((left, right) => statusRank(left) - statusRank(right) || left.studentName.localeCompare(right.studentName));
+  const review = (recordId: string, approve: boolean) => reviewClaim.mutate({ ensembleId, recordId, data: { approve } }, {
+    onSuccess: () => { refresh(); toast.success(approve ? 'Claim approved' : 'Claim rejected'); },
+    onError: (error) => toast.error(error.message || `Unable to ${approve ? 'approve' : 'reject'} claim`),
+  });
+  return <div className="mt-6 rounded-xl border bg-muted/20 p-4">
+    <p className="text-sm font-semibold">CSV roster import</p><p className="mt-1 text-xs text-muted-foreground">Export a Google Sheet as CSV. Required columns: student name, grade, main instrument.</p>
+    <Input className="mt-3 h-9 text-xs" type="file" accept=".csv,text/csv" onChange={(event) => loadFile(event.target.files?.[0])} />
+    {fileError && <p className="mt-2 text-xs text-destructive">{fileError}</p>}
+    {rows.length > 0 && <div className="mt-3 space-y-2"><p className="text-xs text-muted-foreground">Preview: {readyRows.length} valid · {rows.filter((row) => !row.skipped && rowIssue(row).includes('Duplicate')).length} duplicate · {rows.filter((row) => !row.skipped && rowIssue(row) === 'Unknown instrument').length} unknown instrument · {rows.filter((row) => !row.skipped && rowIssue(row) && !rowIssue(row).includes('Duplicate') && rowIssue(row) !== 'Unknown instrument').length} other errors</p>
+      <div className="max-h-64 overflow-y-auto space-y-2">{rows.map((row, index) => { const issue = rowIssue(row); return <div key={row.line} className="grid grid-cols-[auto_1fr_1fr_1fr] gap-2 rounded border p-2 text-xs"><input aria-label={`Skip line ${row.line}`} type="checkbox" checked={row.skipped} onChange={(event) => updateRow(index, 'skipped', event.target.checked)} /><Input value={row.studentName} onChange={(event) => updateRow(index, 'studentName', event.target.value)} placeholder="Student name" className="h-7 text-xs" /><Input value={row.grade} onChange={(event) => updateRow(index, 'grade', event.target.value)} placeholder="Grade" className="h-7 text-xs" /><Input value={row.mainInstrument} onChange={(event) => updateRow(index, 'mainInstrument', event.target.value)} placeholder="Instrument" className="h-7 text-xs" />{!row.skipped && issue && <p className="col-span-4 text-destructive">Line {row.line}: {issue}</p>}</div>; })}</div>
+      <Button size="sm" className="mt-2" onClick={importRows} disabled={!readyRows.length || importRoster.isPending}>{importRoster.isPending ? 'Importing…' : `Import ${readyRows.length} valid row${readyRows.length === 1 ? '' : 's'}`}</Button>
+    </div>}
+    <div className="mt-4 border-t pt-3">
+      <div className="flex items-baseline justify-between gap-2"><p className="text-xs font-semibold">Roster status</p><span className="text-[11px] text-muted-foreground">{sortedRecords.length} record{sortedRecords.length === 1 ? '' : 's'}</span></div>
+      {sortedRecords.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">Import a CSV to start tracking roster status.</p> : <div className="mt-2 max-h-96 overflow-y-auto rounded border">
+        <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-muted text-muted-foreground"><tr><th className="p-2 font-medium">Student</th><th className="p-2 font-medium">Roster details</th><th className="p-2 font-medium">Status / account</th></tr></thead><tbody>
+          {sortedRecords.map((record) => { const status = rosterStatus(record); const actionable = record.claimStatus === 'pending'; return <tr key={record.id} className="border-t align-top"><td className="p-2 font-medium">{record.studentName}</td><td className="p-2">{record.grade}<br /><span className="text-muted-foreground">{record.mainInstrument}</span></td><td className="p-2"><Badge variant={status === 'Joined' ? 'secondary' : 'outline'} className="mb-1 text-[10px]">{status}</Badge>{record.memberName ? <p>Member: {record.memberName}</p> : record.claimantName ? <p>Account: {record.claimantName}</p> : <p className="text-muted-foreground">No linked account</p>}{actionable && <div className="mt-2 flex gap-1"><Button size="sm" className="h-6 px-2 text-[10px]" disabled={reviewClaim.isPending} onClick={() => review(record.id, true)}>Approve</Button><Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" disabled={reviewClaim.isPending} onClick={() => review(record.id, false)}>Reject</Button></div>}</td></tr>; })}
+        </tbody></table>
+      </div>}
+    </div>
+  </div>;
 }
 
 function InstrumentCatalog({ ensembleId, instruments }: { ensembleId: string; instruments: { id: string; name: string; isDefault: boolean }[] }) {

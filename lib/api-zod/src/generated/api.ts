@@ -125,7 +125,8 @@ export const JoinEnsembleBody = zod.object({
 
 export const JoinEnsembleResponse = zod.object({
   "ensembleId": zod.string(),
-  "ensembleName": zod.string()
+  "ensembleName": zod.string(),
+  "status": zod.enum(['pending_confirmation'])
 })
 
 
@@ -250,6 +251,75 @@ export const ListEnsembleMembersResponseItem = zod.object({
   "joinedAt": zod.coerce.date()
 })
 export const ListEnsembleMembersResponse = zod.array(ListEnsembleMembersResponseItem)
+
+
+/**
+ * @summary Import reviewed CSV roster records (Director only)
+ */
+export const ImportEnsembleRosterParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const importEnsembleRosterBodyRecordsItemStudentNameMax = 160;
+
+export const importEnsembleRosterBodyRecordsItemGradeMax = 32;
+
+export const importEnsembleRosterBodyRecordsItemMainInstrumentMax = 120;
+
+export const importEnsembleRosterBodyRecordsMax = 1000;
+
+
+
+export const ImportEnsembleRosterBody = zod.object({
+  "records": zod.array(zod.object({
+  "studentName": zod.string().min(1).max(importEnsembleRosterBodyRecordsItemStudentNameMax),
+  "grade": zod.string().min(1).max(importEnsembleRosterBodyRecordsItemGradeMax),
+  "mainInstrument": zod.string().min(1).max(importEnsembleRosterBodyRecordsItemMainInstrumentMax)
+})).min(1).max(importEnsembleRosterBodyRecordsMax)
+})
+
+export const ImportEnsembleRosterResponse = zod.object({
+  "importedCount": zod.number()
+})
+
+
+/**
+ * @summary List imported and pending roster records (Director only)
+ */
+export const ListEnsembleRosterRecordsParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const ListEnsembleRosterRecordsResponseItem = zod.object({
+  "id": zod.string(),
+  "studentName": zod.string(),
+  "grade": zod.string(),
+  "mainInstrument": zod.string(),
+  "source": zod.enum(['imported', 'unlisted']),
+  "claimStatus": zod.enum(['unclaimed', 'pending', 'approved', 'rejected']),
+  "claimantName": zod.string().nullish(),
+  "memberId": zod.string().nullish(),
+  "memberName": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+export const ListEnsembleRosterRecordsResponse = zod.array(ListEnsembleRosterRecordsResponseItem)
+
+
+/**
+ * @summary Approve or reject a pending roster claim (Director only)
+ */
+export const ReviewEnsembleRosterClaimParams = zod.object({
+  "ensembleId": zod.coerce.string(),
+  "recordId": zod.coerce.string()
+})
+
+export const ReviewEnsembleRosterClaimBody = zod.object({
+  "approve": zod.boolean()
+})
+
+export const ReviewEnsembleRosterClaimResponse = zod.object({
+  "status": zod.enum(['approved', 'rejected'])
+})
 
 
 /**

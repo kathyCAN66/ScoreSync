@@ -5,8 +5,10 @@
  * ScoreSync API — Google Drive for sheet music
  * OpenAPI spec version: 0.1.0
  */
+import type { JoinEnsembleResultStatus } from './joinEnsembleResultStatus';
 
 export interface JoinEnsembleResult {
   ensembleId: string;
   ensembleName: string;
+  status: JoinEnsembleResultStatus;
 }
