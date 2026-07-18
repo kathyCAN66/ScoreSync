@@ -106,6 +106,60 @@ export const CreateEnsembleResponse = zod.object({
 
 
 /**
+ * @summary Join an ensemble with an active code (Musician only)
+ */
+export const joinEnsembleBodyCodeMin = 6;
+export const joinEnsembleBodyCodeMax = 32;
+
+
+
+export const JoinEnsembleBody = zod.object({
+  "code": zod.string().min(joinEnsembleBodyCodeMin).max(joinEnsembleBodyCodeMax)
+})
+
+export const JoinEnsembleResponse = zod.object({
+  "ensembleId": zod.string(),
+  "ensembleName": zod.string()
+})
+
+
+/**
+ * @summary Get the active ensemble join code (Director only)
+ */
+export const GetEnsembleJoinCodeParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const GetEnsembleJoinCodeResponse = zod.object({
+  "code": zod.string().nullable(),
+  "expiresAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Generate or regenerate an ensemble join code (Director only)
+ */
+export const GenerateEnsembleJoinCodeParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const GenerateEnsembleJoinCodeResponse = zod.object({
+  "code": zod.string().nullable(),
+  "expiresAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Revoke the active ensemble join code (Director only)
+ */
+export const RevokeEnsembleJoinCodeParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const RevokeEnsembleJoinCodeResponse = zod.void()
+
+
+/**
  * @summary Get a single ensemble with its concerts
  */
 export const GetEnsembleParams = zod.object({

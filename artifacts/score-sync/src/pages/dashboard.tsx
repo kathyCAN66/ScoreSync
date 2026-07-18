@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Link } from 'wouter';
 import { format } from 'date-fns';
-import { CreateEnsembleDialog } from '@/components/create-dialogs';
+import { CreateEnsembleDialog, JoinEnsembleDialog } from '@/components/create-dialogs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FolderHeart, Users, Music } from 'lucide-react';
 
@@ -34,7 +34,7 @@ export default function Dashboard() {
           </h1>
           <p className="text-muted-foreground mt-3 text-lg">Here's what's happening in your music library.</p>
         </div>
-        {isDirector && <CreateEnsembleDialog />}
+        {isDirector ? <CreateEnsembleDialog /> : <JoinEnsembleDialog />}
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
@@ -75,6 +75,7 @@ export default function Dashboard() {
               <Users className="w-12 h-12 mx-auto mb-4 opacity-20" />
               <p className="text-lg font-medium text-foreground">Your library is ready for its first ensemble.</p>
               <p className="text-sm mt-1">Join an ensemble or create one to organize concerts and music.</p>
+              {!isDirector && <div className="mt-5"><JoinEnsembleDialog /></div>}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

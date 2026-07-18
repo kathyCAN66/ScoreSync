@@ -105,6 +105,74 @@ paths:
               schema:
                 $ref: "#/components/schemas/Ensemble"
 
+  /ensembles/join:
+    post:
+      operationId: joinEnsemble
+      tags: [ensembles]
+      summary: Join an ensemble with an active code (Musician only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinEnsembleInput"
+      responses:
+        "201":
+          description: Joined ensemble
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinEnsembleResult"
+
+  /ensembles/{ensembleId}/join-code:
+    get:
+      operationId: getEnsembleJoinCode
+      tags: [ensembles]
+      summary: Get the active ensemble join code (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Join code status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinCode"
+    put:
+      operationId: generateEnsembleJoinCode
+      tags: [ensembles]
+      summary: Generate or regenerate an ensemble join code (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Active join code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinCode"
+    delete:
+      operationId: revokeEnsembleJoinCode
+      tags: [ensembles]
+      summary: Revoke the active ensemble join code (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Join code revoked
+
   /ensembles/{ensembleId}:
     get:
       operationId: getEnsemble
@@ -628,6 +696,34 @@ components:
           type: string
         coverColor:
           type: string
+
+    JoinEnsembleInput:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 32
+
+    JoinEnsembleResult:
+      type: object
+      required: [ensembleId, ensembleName]
+      properties:
+        ensembleId:
+          type: string
+        ensembleName:
+          type: string
+
+    JoinCode:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code:
+          type: ["string", "null"]
+        expiresAt:
+          type: ["string", "null"]
+          format: date-time
 
     # ── Concert ──
     Concert:

@@ -34,6 +34,9 @@ import type {
   EnsembleStats,
   ErrorResponse,
   HealthStatus,
+  JoinCode,
+  JoinEnsembleInput,
+  JoinEnsembleResult,
   Piece,
   PieceDetail,
   PieceInput,
@@ -446,6 +449,296 @@ export const useCreateEnsemble = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateEnsembleMutationOptions(options));
+    }
+
+export const getJoinEnsembleUrl = () => {
+
+
+
+
+  return `/api/ensembles/join`
+}
+
+/**
+ * @summary Join an ensemble with an active code (Musician only)
+ */
+export const joinEnsemble = async (joinEnsembleInput: JoinEnsembleInput, options?: RequestInit): Promise<JoinEnsembleResult> => {
+
+  return customFetch<JoinEnsembleResult>(getJoinEnsembleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(joinEnsembleInput)
+  }
+);}
+
+
+
+
+
+export const getJoinEnsembleMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinEnsemble>>, TError,{data: BodyType<JoinEnsembleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof joinEnsemble>>, TError,{data: BodyType<JoinEnsembleInput>}, TContext> => {
+
+const mutationKey = ['joinEnsemble'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof joinEnsemble>>, {data: BodyType<JoinEnsembleInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  joinEnsemble(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type JoinEnsembleMutationResult = NonNullable<Awaited<ReturnType<typeof joinEnsemble>>>
+    export type JoinEnsembleMutationBody = BodyType<JoinEnsembleInput>
+    export type JoinEnsembleMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Join an ensemble with an active code (Musician only)
+ */
+export const useJoinEnsemble = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinEnsemble>>, TError,{data: BodyType<JoinEnsembleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof joinEnsemble>>,
+        TError,
+        {data: BodyType<JoinEnsembleInput>},
+        TContext
+      > => {
+      return useMutation(getJoinEnsembleMutationOptions(options));
+    }
+
+export const getGetEnsembleJoinCodeUrl = (ensembleId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/join-code`
+}
+
+/**
+ * @summary Get the active ensemble join code (Director only)
+ */
+export const getEnsembleJoinCode = async (ensembleId: string, options?: RequestInit): Promise<JoinCode> => {
+
+  return customFetch<JoinCode>(getGetEnsembleJoinCodeUrl(ensembleId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEnsembleJoinCodeQueryKey = (ensembleId: string,) => {
+    return [
+    `/api/ensembles/${ensembleId}/join-code`
+    ] as const;
+    }
+
+
+export const getGetEnsembleJoinCodeQueryOptions = <TData = Awaited<ReturnType<typeof getEnsembleJoinCode>>, TError = ErrorType<unknown>>(ensembleId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEnsembleJoinCode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEnsembleJoinCodeQueryKey(ensembleId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEnsembleJoinCode>>> = ({ signal }) => getEnsembleJoinCode(ensembleId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: ensembleId !== null && ensembleId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEnsembleJoinCode>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEnsembleJoinCodeQueryResult = NonNullable<Awaited<ReturnType<typeof getEnsembleJoinCode>>>
+export type GetEnsembleJoinCodeQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the active ensemble join code (Director only)
+ */
+
+export function useGetEnsembleJoinCode<TData = Awaited<ReturnType<typeof getEnsembleJoinCode>>, TError = ErrorType<unknown>>(
+ ensembleId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEnsembleJoinCode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEnsembleJoinCodeQueryOptions(ensembleId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGenerateEnsembleJoinCodeUrl = (ensembleId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/join-code`
+}
+
+/**
+ * @summary Generate or regenerate an ensemble join code (Director only)
+ */
+export const generateEnsembleJoinCode = async (ensembleId: string, options?: RequestInit): Promise<JoinCode> => {
+
+  return customFetch<JoinCode>(getGenerateEnsembleJoinCodeUrl(ensembleId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getGenerateEnsembleJoinCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateEnsembleJoinCode>>, TError,{ensembleId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateEnsembleJoinCode>>, TError,{ensembleId: string}, TContext> => {
+
+const mutationKey = ['generateEnsembleJoinCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateEnsembleJoinCode>>, {ensembleId: string}> = (props) => {
+          const {ensembleId} = props ?? {};
+
+          return  generateEnsembleJoinCode(ensembleId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateEnsembleJoinCodeMutationResult = NonNullable<Awaited<ReturnType<typeof generateEnsembleJoinCode>>>
+
+    export type GenerateEnsembleJoinCodeMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Generate or regenerate an ensemble join code (Director only)
+ */
+export const useGenerateEnsembleJoinCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateEnsembleJoinCode>>, TError,{ensembleId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateEnsembleJoinCode>>,
+        TError,
+        {ensembleId: string},
+        TContext
+      > => {
+      return useMutation(getGenerateEnsembleJoinCodeMutationOptions(options));
+    }
+
+export const getRevokeEnsembleJoinCodeUrl = (ensembleId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/join-code`
+}
+
+/**
+ * @summary Revoke the active ensemble join code (Director only)
+ */
+export const revokeEnsembleJoinCode = async (ensembleId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getRevokeEnsembleJoinCodeUrl(ensembleId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeEnsembleJoinCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeEnsembleJoinCode>>, TError,{ensembleId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeEnsembleJoinCode>>, TError,{ensembleId: string}, TContext> => {
+
+const mutationKey = ['revokeEnsembleJoinCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeEnsembleJoinCode>>, {ensembleId: string}> = (props) => {
+          const {ensembleId} = props ?? {};
+
+          return  revokeEnsembleJoinCode(ensembleId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeEnsembleJoinCodeMutationResult = NonNullable<Awaited<ReturnType<typeof revokeEnsembleJoinCode>>>
+
+    export type RevokeEnsembleJoinCodeMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Revoke the active ensemble join code (Director only)
+ */
+export const useRevokeEnsembleJoinCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeEnsembleJoinCode>>, TError,{ensembleId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof revokeEnsembleJoinCode>>,
+        TError,
+        {ensembleId: string},
+        TContext
+      > => {
+      return useMutation(getRevokeEnsembleJoinCodeMutationOptions(options));
     }
 
 export const getGetEnsembleUrl = (ensembleId: string,) => {

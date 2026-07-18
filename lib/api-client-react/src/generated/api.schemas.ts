@@ -158,6 +158,26 @@ export interface EnsembleInput {
   coverColor?: string;
 }
 
+export interface JoinEnsembleInput {
+  /**
+     * @minLength 6
+     * @maxLength 32
+     */
+  code: string;
+}
+
+export interface JoinEnsembleResult {
+  ensembleId: string;
+  ensembleName: string;
+}
+
+export interface JoinCode {
+  /** @nullable */
+  code: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+}
+
 export interface Piece {
   id: string;
   concertId: string;

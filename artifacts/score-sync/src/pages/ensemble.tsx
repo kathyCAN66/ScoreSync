@@ -7,7 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
-import { CreateConcertDialog } from '@/components/create-dialogs';
+import { CreateConcertDialog, JoinCodeManager } from '@/components/create-dialogs';
 import { Users, Music, FileText, CalendarDays, ChevronRight } from 'lucide-react';
 
 export default function EnsembleDetail() {
@@ -41,6 +41,8 @@ export default function EnsembleDetail() {
               </div>
               {isDirector && <CreateConcertDialog ensembleId={ensemble.id} />}
             </div>
+
+            {isDirector && <JoinCodeManager ensembleId={ensemble.id} />}
 
             {stats && (
               <div className="flex flex-wrap gap-4 mt-8">

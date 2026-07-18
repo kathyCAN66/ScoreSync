@@ -1,8 +1,14 @@
 import { Router } from "express";
-import { CreateEnsembleBody } from "@workspace/api-zod";
-import { requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
+import { randomBytes } from "node:crypto";
+import { CreateEnsembleBody, JoinEnsembleBody } from "@workspace/api-zod";
+import { requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
+const JOIN_CODE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function createJoinCode() {
+  return randomBytes(5).toString("hex").toUpperCase();
+}
 
 async function countsForEnsemble(ensembleId: string, req: Parameters<typeof requestSupabase>[0]) {
   const supabase = requestSupabase(req);
@@ -33,6 +39,96 @@ router.post("/ensembles", async (req, res) => {
     }).select("id, name, description, cover_color, created_at").single();
     if (error) throw error;
     res.status(201).json({ id: data.id, name: data.name, description: data.description, coverColor: data.cover_color, createdAt: data.created_at, memberCount: 1, concertCount: 0 });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/ensembles/join", async (req, res) => {
+  if (req.user!.role !== "musician") {
+    res.status(403).json({ error: "Only musician accounts can join with a code" });
+    return;
+  }
+  const parsed = JoinEnsembleBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Enter a valid join code" }); return; }
+
+  try {
+    const { data, error } = await requestSupabase(req).rpc("join_ensemble_by_code", {
+      code_input: parsed.data.code,
+    });
+    if (error) throw error;
+    const result = Array.isArray(data) ? data[0] : null;
+    const joinStatus = result?.join_status ?? result?.status;
+    const joinedEnsembleId = result?.joined_ensemble_id ?? result?.ensemble_id;
+    const joinedEnsembleName = result?.joined_ensemble_name ?? result?.ensemble_name;
+    if (!result || joinStatus === "invalid_code") {
+      res.status(400).json({ error: "That join code is invalid, expired, or has been revoked." });
+      return;
+    }
+    if (joinStatus === "already_member") {
+      res.status(409).json({ error: "You have already joined this ensemble." });
+      return;
+    }
+    if (joinStatus === "not_allowed") {
+      res.status(403).json({ error: "Ensemble directors cannot use their own join code." });
+      return;
+    }
+    if (joinStatus !== "joined" || !joinedEnsembleId || !joinedEnsembleName) {
+      console.error("[join ensemble] unexpected RPC result", {
+        joinStatus,
+        hasEnsembleId: Boolean(joinedEnsembleId),
+        hasEnsembleName: Boolean(joinedEnsembleName),
+        userId: req.user!.id,
+      });
+      res.status(500).json({ error: "Unable to join the ensemble. The server logged the underlying join result." });
+      return;
+    }
+    res.status(201).json({ ensembleId: joinedEnsembleId, ensembleName: joinedEnsembleName });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/ensembles/:ensembleId/join-code", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const { data, error } = await requestSupabase(req)
+      .from("ensembles")
+      .select("join_code, join_code_expires_at")
+      .eq("id", req.params.ensembleId)
+      .single();
+    if (error) throw error;
+    res.json({ code: data.join_code, expiresAt: data.join_code_expires_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/ensembles/:ensembleId/join-code", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const expiresAt = new Date(Date.now() + JOIN_CODE_TTL_MS).toISOString();
+    let data: { join_code: string | null; join_code_expires_at: string | null } | null = null;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = await requestSupabase(req)
+        .from("ensembles")
+        .update({ join_code: createJoinCode(), join_code_expires_at: expiresAt })
+        .eq("id", req.params.ensembleId)
+        .select("join_code, join_code_expires_at")
+        .single();
+      if (!result.error) { data = result.data; break; }
+      lastError = result.error;
+      if (result.error.code !== "23505") break;
+    }
+    if (!data) throw lastError;
+    res.json({ code: data.join_code, expiresAt: data.join_code_expires_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/ensembles/:ensembleId/join-code", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const { error } = await requestSupabase(req)
+      .from("ensembles")
+      .update({ join_code: null, join_code_expires_at: null })
+      .eq("id", req.params.ensembleId);
+    if (error) throw error;
+    res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -75,8 +171,17 @@ router.get("/ensembles/:ensembleId/members", async (req, res) => {
     const { data, error } = await requestSupabase(req).from("ensemble_memberships").select("id, user_id, role, instrument, created_at, profiles!ensemble_memberships_user_id_fkey(name, email, avatar_url)").eq("ensemble_id", req.params.ensembleId).order("created_at");
     if (error) throw error;
     res.json((data ?? []).map((member) => {
-      const profile = member.profiles as unknown as { name: string; email: string; avatar_url: string | null };
-      return { id: member.id, userId: member.user_id, name: profile.name, email: profile.email, role: member.role, instrument: member.instrument, avatarUrl: profile.avatar_url, joinedAt: member.created_at };
+      const profile = member.profiles as unknown as { name: string; email: string; avatar_url: string | null } | null;
+      return {
+        id: member.id,
+        userId: member.user_id,
+        name: profile?.name ?? "Ensemble member",
+        email: profile?.email ?? "",
+        role: member.role,
+        instrument: member.instrument,
+        avatarUrl: profile?.avatar_url ?? null,
+        joinedAt: member.created_at,
+      };
     }));
   } catch (error) { sendDatabaseError(res, error); }
 });

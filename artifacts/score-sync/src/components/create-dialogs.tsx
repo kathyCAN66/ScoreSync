@@ -4,7 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus } from 'lucide-react';
+import { Copy, Link2, Plus, RefreshCw } from 'lucide-react';
+import { useLocation } from 'wouter';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -16,12 +17,113 @@ import {
   useCreateEnsemble,
   useCreateConcert,
   useCreatePiece,
+  useGenerateEnsembleJoinCode,
+  useGetEnsembleJoinCode,
+  useJoinEnsemble,
+  useRevokeEnsembleJoinCode,
   getGetDashboardQueryKey,
+  getGetEnsembleJoinCodeQueryKey,
   getListEnsemblesQueryKey,
   getGetEnsembleQueryKey,
   getGetConcertQueryKey,
   getGetEnsembleStatsQueryKey
 } from '@workspace/api-client-react';
+
+const joinCodeSchema = z.object({
+  code: z.string().trim().min(6, 'Enter the full join code').max(32),
+});
+
+export function JoinEnsembleDialog() {
+  const [open, setOpen] = useState(false);
+  const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+  const joinEnsemble = useJoinEnsemble();
+  const form = useForm<z.infer<typeof joinCodeSchema>>({
+    resolver: zodResolver(joinCodeSchema),
+    defaultValues: { code: '' },
+  });
+
+  const onSubmit = (values: z.infer<typeof joinCodeSchema>) => {
+    joinEnsemble.mutate({ data: { code: values.code.toUpperCase() } }, {
+      onSuccess: (result) => {
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getListEnsemblesQueryKey() });
+        toast.success(`Joined ${result.ensembleName}`);
+        setOpen(false);
+        form.reset();
+        setLocation(`/ensembles/${result.ensembleId}`);
+      },
+      onError: (err) => toast.error(err.message || 'Unable to join this ensemble'),
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" className="font-serif"><Link2 className="w-4 h-4 mr-2" /> Join ensemble</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Join an ensemble</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Ask your director for an active ensemble join code.</p>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 mt-2">
+            <FormField control={form.control} name="code" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Join code</FormLabel>
+                <FormControl><Input className="font-mono uppercase tracking-[0.2em]" placeholder="ABC12345" autoComplete="off" {...field} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <Button type="submit" className="w-full" disabled={joinEnsemble.isPending}>
+              {joinEnsemble.isPending ? 'Joining…' : 'Join ensemble'}
+            </Button>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function JoinCodeManager({ ensembleId }: { ensembleId: string }) {
+  const { data: joinCode } = useGetEnsembleJoinCode(ensembleId);
+  const queryClient = useQueryClient();
+  const generateCode = useGenerateEnsembleJoinCode();
+  const revokeCode = useRevokeEnsembleJoinCode();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: getGetEnsembleJoinCodeQueryKey(ensembleId) });
+
+  const generate = () => generateCode.mutate({ ensembleId }, {
+    onSuccess: () => { refresh(); toast.success(joinCode?.code ? 'Join code regenerated' : 'Join code created'); },
+    onError: (err) => toast.error(err.message || 'Unable to create a join code'),
+  });
+  const revoke = () => revokeCode.mutate({ ensembleId }, {
+    onSuccess: () => { refresh(); toast.success('Join code revoked'); },
+    onError: (err) => toast.error(err.message || 'Unable to revoke the join code'),
+  });
+  const copy = async () => {
+    if (!joinCode?.code) return;
+    await navigator.clipboard.writeText(joinCode.code);
+    toast.success('Join code copied');
+  };
+
+  return (
+    <div className="mt-6 rounded-xl border bg-muted/20 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-foreground">Musician join code</p>
+          {joinCode?.code ? (
+            <p className="mt-1 font-mono text-lg tracking-[0.16em] text-primary">{joinCode.code}</p>
+          ) : <p className="mt-1 text-sm text-muted-foreground">No active code. Generate one to invite musicians.</p>}
+        </div>
+        <div className="flex gap-2">
+          {joinCode?.code && <Button size="sm" variant="outline" onClick={copy}><Copy className="w-3.5 h-3.5 mr-1.5" /> Copy</Button>}
+          <Button size="sm" variant="outline" onClick={generate} disabled={generateCode.isPending}><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> {joinCode?.code ? 'Regenerate' : 'Generate'}</Button>
+          {joinCode?.code && <Button size="sm" variant="ghost" onClick={revoke} disabled={revokeCode.isPending}>Revoke</Button>}
+        </div>
+      </div>
+      {joinCode?.code && joinCode.expiresAt && <p className="mt-2 text-xs text-muted-foreground">Expires {new Date(joinCode.expiresAt).toLocaleString()}.</p>}
+    </div>
+  );
+}
 
 // --- ENSEMBLE ---
 const ensembleSchema = z.object({
