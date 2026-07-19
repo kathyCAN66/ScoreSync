@@ -922,14 +922,14 @@ paths:
     put:
       operationId: replaceOfficialConductorScore
       tags: [pieces]
-      summary: Create or replace the one director-only conductor score
+      summary: Create, replace, or edit display metadata for the one director-only conductor score
       parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialSourceUploadInput" } } } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialConductorScoreUpdateInput" } } } }
       responses: { "200": { description: Current conductor score, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialConductorScore" } } } } }
     delete:
       operationId: deleteOfficialConductorScore
       tags: [pieces]
-      summary: Delete the current director-only conductor score
+      summary: Permanently delete the director-only conductor score and its private source object
       parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
       responses: { "204": { description: Deleted } }
 
@@ -959,9 +959,9 @@ paths:
     delete:
       operationId: deleteOfficialPart
       tags: [pieces]
-      summary: Delete an official part and unassign its musicians
+      summary: Permanently delete an official part, its private source object, and its musician assignments
       parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }, { name: partId, in: path, required: true, schema: { type: string } }]
-      responses: { "204": { description: Deleted } }
+      responses: { "200": { description: Permanently deleted, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartDeleteResult" } } } } }
 
   /pieces/{pieceId}/official-part-assignments:
     get:
@@ -1874,6 +1874,19 @@ components:
         partLabel: { type: string, minLength: 1, maxLength: 120 }
         originalFilename: { type: string, minLength: 1, maxLength: 255 }
         storagePath: { type: string }
+
+    OfficialConductorScoreUpdateInput:
+      type: object
+      required: [originalFilename]
+      properties:
+        originalFilename: { type: string, minLength: 1, maxLength: 255 }
+        storagePath: { type: string, description: Omit to update display metadata only. }
+
+    OfficialPartDeleteResult:
+      type: object
+      required: [removedAssignmentCount]
+      properties:
+        removedAssignmentCount: { type: integer, minimum: 0 }
 
     OfficialPartAssignmentInput:
       type: object

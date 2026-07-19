@@ -1062,7 +1062,7 @@ export const DeletePieceFileResponse = zod.void()
 
 
 /**
- * @summary Create or replace the one director-only conductor score
+ * @summary Create, replace, or edit display metadata for the one director-only conductor score
  */
 export const ReplaceOfficialConductorScoreParams = zod.object({
   "pieceId": zod.coerce.string()
@@ -1074,7 +1074,7 @@ export const replaceOfficialConductorScoreBodyOriginalFilenameMax = 255;
 
 export const ReplaceOfficialConductorScoreBody = zod.object({
   "originalFilename": zod.string().min(1).max(replaceOfficialConductorScoreBodyOriginalFilenameMax),
-  "storagePath": zod.string()
+  "storagePath": zod.string().optional().describe('Omit to update display metadata only.')
 })
 
 
@@ -1092,7 +1092,7 @@ export const ReplaceOfficialConductorScoreResponse = zod.object({
 
 
 /**
- * @summary Delete the current director-only conductor score
+ * @summary Permanently delete the director-only conductor score and its private source object
  */
 export const DeleteOfficialConductorScoreParams = zod.object({
   "pieceId": zod.coerce.string()
@@ -1244,14 +1244,20 @@ export const UpdateOfficialPartResponse = zod.object({
 
 
 /**
- * @summary Delete an official part and unassign its musicians
+ * @summary Permanently delete an official part, its private source object, and its musician assignments
  */
 export const DeleteOfficialPartParams = zod.object({
   "pieceId": zod.coerce.string(),
   "partId": zod.coerce.string()
 })
 
-export const DeleteOfficialPartResponse = zod.void()
+export const deleteOfficialPartResponseRemovedAssignmentCountMin = 0;
+
+
+
+export const DeleteOfficialPartResponse = zod.object({
+  "removedAssignmentCount": zod.number().min(deleteOfficialPartResponseRemovedAssignmentCountMin)
+})
 
 
 /**

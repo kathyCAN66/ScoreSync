@@ -685,6 +685,21 @@ export interface OfficialPartUpdateInput {
   storagePath?: string;
 }
 
+export interface OfficialConductorScoreUpdateInput {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  originalFilename: string;
+  /** Omit to update display metadata only. */
+  storagePath?: string;
+}
+
+export interface OfficialPartDeleteResult {
+  /** @minimum 0 */
+  removedAssignmentCount: number;
+}
+
 export interface OfficialPartAssignmentInput {
   membershipId: string;
   officialPartId: string;

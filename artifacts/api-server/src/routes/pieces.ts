@@ -371,11 +371,21 @@ router.put("/pieces/:pieceId/official-conductor-score", async (req, res) => {
     const result = await getAccessiblePiece(req, req.params.pieceId);
     if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     if (!await requireDirector(req, res, result.ensembleId) || result.archived) { if (result.archived) res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
-    if (!isExpectedOfficialStoragePath(result.piece.id, req.user!.id, "official_conductor", storagePath)) { res.status(400).json({ error: "Invalid storage path" }); return; }
     const supabase = requestSupabase(req);
-    const pageCount = await assertUploadedPdf(supabase, storagePath);
     const { data: current, error: currentError } = await supabase.from("official_conductor_scores").select("storage_path, version_number").eq("piece_id", result.piece.id).maybeSingle();
     if (currentError) throw currentError;
+    if (storagePath === undefined) {
+      if (!current) { res.status(404).json({ error: "Conductor score not found" }); return; }
+      const { data, error } = await supabase.from("official_conductor_scores")
+        .update({ original_filename: originalFilename.trim() })
+        .eq("piece_id", result.piece.id)
+        .select("piece_id, original_filename, storage_path, uploaded_at, version_number, page_count").single();
+      if (error) throw error;
+      res.json({ pieceId: data.piece_id, originalFilename: data.original_filename, uploadedAt: data.uploaded_at, versionNumber: data.version_number, pageCount: data.page_count, signedUrl: await createSignedFileUrl(req, data.storage_path) });
+      return;
+    }
+    if (!isExpectedOfficialStoragePath(result.piece.id, req.user!.id, "official_conductor", storagePath)) { res.status(400).json({ error: "Invalid storage path" }); return; }
+    const pageCount = await assertUploadedPdf(supabase, storagePath);
     const { data, error } = await supabase.from("official_conductor_scores").upsert({ piece_id: result.piece.id, uploader_id: req.user!.id, original_filename: originalFilename.trim(), storage_path: storagePath, page_count: pageCount, version_number: (current?.version_number ?? 0) + 1, uploaded_at: new Date().toISOString() }).select("piece_id, original_filename, storage_path, uploaded_at, version_number, page_count").single();
     if (error) throw error;
     if (current?.storage_path) await adminSupabase.storage.from(PDF_BUCKET).remove([current.storage_path]);
@@ -388,10 +398,12 @@ router.delete("/pieces/:pieceId/official-conductor-score", async (req, res) => {
     const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     if (!await requireDirector(req, res, result.ensembleId)) return;
     const supabase = requestSupabase(req);
-    const { data: score, error } = await supabase.from("official_conductor_scores").select("storage_path").eq("piece_id", result.piece.id).maybeSingle(); if (error) throw error;
-    if (!score) { res.status(404).json({ error: "Conductor score not found" }); return; }
-    await adminSupabase.storage.from(PDF_BUCKET).remove([score.storage_path]);
-    const { error: deleteError } = await supabase.from("official_conductor_scores").delete().eq("piece_id", result.piece.id); if (deleteError) throw deleteError;
+    const { data, error } = await supabase.rpc("delete_official_conductor_score_permanently", { target_piece_id: result.piece.id });
+    if (error) throw error;
+    const paths = (data as { storagePaths?: unknown } | null)?.storagePaths;
+    if (!Array.isArray(paths) || !paths.every((path): path is string => typeof path === "string")) throw new Error("Permanent score deletion did not return storage paths");
+    const { error: storageError } = await adminSupabase.storage.from(PDF_BUCKET).remove(paths);
+    if (storageError) throw storageError;
     res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }
 });
@@ -433,11 +445,14 @@ router.delete("/pieces/:pieceId/official-parts/:partId", async (req, res) => {
   try {
     const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     if (!await requireDirector(req, res, result.ensembleId)) return;
-    const supabase = requestSupabase(req); const { data: part, error } = await supabase.from("official_piece_parts").select("id, storage_path").eq("id", req.params.partId).eq("piece_id", result.piece.id).maybeSingle(); if (error) throw error;
-    if (!part) { res.status(404).json({ error: "Official part not found" }); return; }
-    await adminSupabase.storage.from(PDF_BUCKET).remove([part.storage_path]);
-    const { error: deleteError } = await supabase.from("official_piece_parts").delete().eq("id", part.id); if (deleteError) throw deleteError;
-    res.status(204).end();
+    const { data, error } = await requestSupabase(req).rpc("delete_official_part_permanently", { target_piece_id: result.piece.id, target_part_id: req.params.partId });
+    if (error) throw error;
+    const response = data as { storagePaths?: unknown; removedAssignmentCount?: unknown } | null;
+    const paths = response?.storagePaths;
+    if (!Array.isArray(paths) || !paths.every((path): path is string => typeof path === "string")) throw new Error("Permanent part deletion did not return storage paths");
+    const { error: storageError } = await adminSupabase.storage.from(PDF_BUCKET).remove(paths);
+    if (storageError) throw storageError;
+    res.status(200).json({ removedAssignmentCount: Number(response?.removedAssignmentCount ?? 0) });
   } catch (error) { sendDatabaseError(res, error); }
 });
 

@@ -35,6 +35,9 @@ The migration does not alter `piece_files` or delete storage objects. Existing c
 - For a participant whose ensemble instrument matches an official part, confirm matching parts appear in the first selector group. Assign an item from the override group and confirm the deliberate mismatch saves immediately.
 - Try assigning a non-participant through the API. The database trigger must reject it.
 - Remove an assignment and delete an official part; confirm a deleted part is no longer assigned.
+- Use **Delete permanently** for a conductor score and confirm its source disappears from the official library and cannot be opened with its old private URL after refresh. The piece, concert, ensemble, personal uploads, and other official parts must remain.
+- Use **Delete permanently** for an assigned official part. Confirm the dialog names the part and reports the assigned-musician count; after confirming, confirm its private object and metadata are gone, the assignment roster is refreshed to **Unassigned**, and the remaining official parts stay intact.
+- Attempt both delete endpoints as a musician and as a section leader, and as a director in another ensemble. Each request must be rejected; only a director in the owning ensemble can permanently delete the source.
 
 ## Musician checklist
 
@@ -43,4 +46,5 @@ The migration does not alter `piece_files` or delete storage objects. Existing c
 - Confirm **Refresh viewer** renews an expired signed link in place.
 - Confirm the conductor score, other official parts, and the director assignment roster return no data/authorization when requested directly.
 - Upload a personal PDF and confirm it remains visible as a personal upload, separate from **My assigned part**.
+- Have a director permanently delete the musician's assigned official part. Refresh the piece: **My assigned part** must disappear immediately, while the musician's personal PDF remains available.
 - As an ensemble musician who is not a concert participant, confirm the piece and its official sources are not accessible.

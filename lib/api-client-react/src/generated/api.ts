@@ -52,14 +52,15 @@ import type {
   JoinEnsembleResult,
   MyEnsembleMembershipUpdateInput,
   OfficialConductorScore,
+  OfficialConductorScoreUpdateInput,
   OfficialPart,
   OfficialPartAssignmentInput,
   OfficialPartAssignmentRoster,
   OfficialPartCreateInput,
+  OfficialPartDeleteResult,
   OfficialPartUnassignInput,
   OfficialPartUpdateInput,
   OfficialPartsResponse,
-  OfficialSourceUploadInput,
   Piece,
   PieceDetail,
   PieceFile,
@@ -4034,17 +4035,17 @@ export const getReplaceOfficialConductorScoreUrl = (pieceId: string,) => {
 }
 
 /**
- * @summary Create or replace the one director-only conductor score
+ * @summary Create, replace, or edit display metadata for the one director-only conductor score
  */
 export const replaceOfficialConductorScore = async (pieceId: string,
-    officialSourceUploadInput: OfficialSourceUploadInput, options?: RequestInit): Promise<OfficialConductorScore> => {
+    officialConductorScoreUpdateInput: OfficialConductorScoreUpdateInput, options?: RequestInit): Promise<OfficialConductorScore> => {
 
   return customFetch<OfficialConductorScore>(getReplaceOfficialConductorScoreUrl(pieceId),
   {
     ...options,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(officialSourceUploadInput)
+    body: JSON.stringify(officialConductorScoreUpdateInput)
   }
 );}
 
@@ -4053,8 +4054,8 @@ export const replaceOfficialConductorScore = async (pieceId: string,
 
 
 export const getReplaceOfficialConductorScoreMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialSourceUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialSourceUploadInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialConductorScoreUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialConductorScoreUpdateInput>}, TContext> => {
 
 const mutationKey = ['replaceOfficialConductorScore'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -4066,7 +4067,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, {pieceId: string;data: BodyType<OfficialSourceUploadInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, {pieceId: string;data: BodyType<OfficialConductorScoreUpdateInput>}> = (props) => {
           const {pieceId,data} = props ?? {};
 
           return  replaceOfficialConductorScore(pieceId,data,requestOptions)
@@ -4080,18 +4081,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ReplaceOfficialConductorScoreMutationResult = NonNullable<Awaited<ReturnType<typeof replaceOfficialConductorScore>>>
-    export type ReplaceOfficialConductorScoreMutationBody = BodyType<OfficialSourceUploadInput>
+    export type ReplaceOfficialConductorScoreMutationBody = BodyType<OfficialConductorScoreUpdateInput>
     export type ReplaceOfficialConductorScoreMutationError = ErrorType<unknown>
 
     /**
- * @summary Create or replace the one director-only conductor score
+ * @summary Create, replace, or edit display metadata for the one director-only conductor score
  */
 export const useReplaceOfficialConductorScore = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialSourceUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialConductorScoreUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof replaceOfficialConductorScore>>,
         TError,
-        {pieceId: string;data: BodyType<OfficialSourceUploadInput>},
+        {pieceId: string;data: BodyType<OfficialConductorScoreUpdateInput>},
         TContext
       > => {
       return useMutation(getReplaceOfficialConductorScoreMutationOptions(options));
@@ -4106,7 +4107,7 @@ export const getDeleteOfficialConductorScoreUrl = (pieceId: string,) => {
 }
 
 /**
- * @summary Delete the current director-only conductor score
+ * @summary Permanently delete the director-only conductor score and its private source object
  */
 export const deleteOfficialConductorScore = async (pieceId: string, options?: RequestInit): Promise<void> => {
 
@@ -4155,7 +4156,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteOfficialConductorScoreMutationError = ErrorType<unknown>
 
     /**
- * @summary Delete the current director-only conductor score
+ * @summary Permanently delete the director-only conductor score and its private source object
  */
 export const useDeleteOfficialConductorScore = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialConductorScore>>, TError,{pieceId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -4401,12 +4402,12 @@ export const getDeleteOfficialPartUrl = (pieceId: string,
 }
 
 /**
- * @summary Delete an official part and unassign its musicians
+ * @summary Permanently delete an official part, its private source object, and its musician assignments
  */
 export const deleteOfficialPart = async (pieceId: string,
-    partId: string, options?: RequestInit): Promise<void> => {
+    partId: string, options?: RequestInit): Promise<OfficialPartDeleteResult> => {
 
-  return customFetch<void>(getDeleteOfficialPartUrl(pieceId,partId),
+  return customFetch<OfficialPartDeleteResult>(getDeleteOfficialPartUrl(pieceId,partId),
   {
     ...options,
     method: 'DELETE'
@@ -4451,7 +4452,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteOfficialPartMutationError = ErrorType<unknown>
 
     /**
- * @summary Delete an official part and unassign its musicians
+ * @summary Permanently delete an official part, its private source object, and its musician assignments
  */
 export const useDeleteOfficialPart = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialPart>>, TError,{pieceId: string;partId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
