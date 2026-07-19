@@ -13,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { CreateConcertDialog, JoinCodeManager } from '@/components/create-dialogs';
-import { Users, Music, FileText, CalendarDays, ChevronRight, UserCog, UserMinus, Pencil, Archive, Trash2, ChevronDown, GripVertical } from 'lucide-react';
+import { Users, Music, CalendarDays, ChevronRight, UserCog, UserMinus, Pencil, Archive, Trash2, ChevronDown, GripVertical } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 
 export default function EnsembleDetail() {
@@ -63,7 +63,6 @@ export default function EnsembleDetail() {
                 <Badge variant="secondary" className="px-4 py-1.5 text-sm font-medium"><CalendarDays className="w-4 h-4 mr-2 text-primary"/> {stats.concertCount} Concerts</Badge>
                 <Badge variant="secondary" className="px-4 py-1.5 text-sm font-medium"><Music className="w-4 h-4 mr-2 text-primary"/> {stats.pieceCount} Pieces</Badge>
                 <Badge variant="secondary" className="px-4 py-1.5 text-sm font-medium"><Users className="w-4 h-4 mr-2 text-primary"/> {stats.memberCount} Members</Badge>
-                <Badge variant="secondary" className="px-4 py-1.5 text-sm font-medium"><FileText className="w-4 h-4 mr-2 text-primary"/> {stats.annotationCount} Annotations</Badge>
               </div>
             )}
           </header>

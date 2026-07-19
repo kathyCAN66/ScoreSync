@@ -2,11 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'wouter';
 import { useGetConcert, useListEnsembleMembers, useListConcertParticipants, useAddConcertParticipant, useAddAllConcertParticipants, useRemoveConcertParticipant, useMovePiece, useUpdateConcert, useDeleteConcert, useArchiveConcert, useUpdateDisplayOrder, getListConcertParticipantsQueryKey, getGetConcertQueryKey, getGetEnsembleQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
 import { CreatePieceDialog } from '@/components/create-dialogs';
-import { Music, ArrowLeft, ChevronRight, MapPin, Calendar, ChevronUp, ChevronDown, Pencil, Archive, Trash2, ChevronsUpDown, GripVertical } from 'lucide-react';
+import { Music, ArrowLeft, MapPin, Calendar, ChevronUp, ChevronDown, Pencil, Archive, Trash2, ChevronsUpDown, GripVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -95,12 +95,6 @@ export default function ConcertDetail() {
                        <CardDescription className="font-medium text-foreground/80 mt-1">{piece.composer || 'Unknown Composer'}</CardDescription>
                        {piece.arranger && <CardDescription className="text-xs italic mt-1">arr. {piece.arranger}</CardDescription>}
                      </CardHeader>
-                     <CardContent>
-                       <div className="flex justify-between items-center text-xs font-bold text-muted-foreground uppercase tracking-widest pt-4 border-t">
-                         <span>{formatScoreStatus(piece.scoreUploaded, piece.pageCount)}</span>
-                         <ChevronRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-all translate-x-[-10px] group-hover:translate-x-0 text-primary" />
-                       </div>
-                     </CardContent>
                    </Card>
                  </Link>
                  </div>
@@ -157,10 +151,4 @@ function ConcertRoster({ concertId, ensembleId }: { concertId: string; ensembleI
       </div>)}
     </div>}</>}
   </section>;
-}
-
-function formatScoreStatus(scoreUploaded: boolean, pageCount: number | null) {
-  if (!scoreUploaded) return 'No score uploaded';
-  if (pageCount === null) return 'Page count unavailable';
-  return `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`;
 }
