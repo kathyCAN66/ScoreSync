@@ -826,6 +826,14 @@ export interface PieceMoveInput {
   direction: PieceMoveInputDirection;
 }
 
+export type AnnotationTargetKind = typeof AnnotationTargetKind[keyof typeof AnnotationTargetKind];
+
+
+export const AnnotationTargetKind = {
+  official_part: 'official_part',
+  conductor_score: 'conductor_score',
+} as const;
+
 export type AnnotationType = typeof AnnotationType[keyof typeof AnnotationType];
 
 
@@ -854,7 +862,9 @@ export const AnnotationAuthorRole = {
 export interface Annotation {
   id: string;
   pieceId: string;
-  officialPartId: string;
+  targetKind: AnnotationTargetKind;
+  /** @nullable */
+  officialPartId: string | null;
   officialPartVersion: number;
   pageNumber: number;
   x: number;
@@ -867,9 +877,21 @@ export interface Annotation {
   authorId: string;
   authorName: string;
   authorRole: AnnotationAuthorRole;
+  /** @nullable */
+  publishedFromAnnotationId: string | null;
+  /** @nullable */
+  publishedFromCreatedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export type AnnotationInputTargetKind = typeof AnnotationInputTargetKind[keyof typeof AnnotationInputTargetKind];
+
+
+export const AnnotationInputTargetKind = {
+  official_part: 'official_part',
+  conductor_score: 'conductor_score',
+} as const;
 
 export type AnnotationInputType = typeof AnnotationInputType[keyof typeof AnnotationInputType];
 
@@ -888,7 +910,9 @@ export const AnnotationInputVisibility = {
 } as const;
 
 export interface AnnotationInput {
-  officialPartId: string;
+  targetKind: AnnotationInputTargetKind;
+  /** @nullable */
+  officialPartId: string | null;
   officialPartVersion: number;
   pageNumber: number;
   x: number;
@@ -898,6 +922,18 @@ export interface AnnotationInput {
   value: string;
   color: string;
   visibility: AnnotationInputVisibility;
+}
+
+export interface PublishAnnotationsInput {
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
+  annotationIds: string[];
+}
+
+export interface AnnotationPreferences {
+  personalColor: string;
 }
 
 export interface PieceVersion {

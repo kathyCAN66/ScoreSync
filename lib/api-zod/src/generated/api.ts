@@ -1547,7 +1547,8 @@ export const ListAnnotationsParams = zod.object({
 export const ListAnnotationsResponseItem = zod.object({
   "id": zod.string(),
   "pieceId": zod.string(),
-  "officialPartId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
   "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
@@ -1560,6 +1561,8 @@ export const ListAnnotationsResponseItem = zod.object({
   "authorId": zod.string(),
   "authorName": zod.string(),
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "publishedFromAnnotationId": zod.string().nullable(),
+  "publishedFromCreatedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
@@ -1567,14 +1570,15 @@ export const ListAnnotationsResponse = zod.array(ListAnnotationsResponseItem)
 
 
 /**
- * @summary Add an annotation to an exact official-part PDF version
+ * @summary Add an annotation to an exact official PDF version
  */
 export const CreateAnnotationParams = zod.object({
   "pieceId": zod.coerce.string()
 })
 
 export const CreateAnnotationBody = zod.object({
-  "officialPartId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
   "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
@@ -1589,7 +1593,8 @@ export const CreateAnnotationBody = zod.object({
 export const CreateAnnotationResponse = zod.object({
   "id": zod.string(),
   "pieceId": zod.string(),
-  "officialPartId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
   "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
@@ -1602,8 +1607,70 @@ export const CreateAnnotationResponse = zod.object({
   "authorId": zod.string(),
   "authorName": zod.string(),
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "publishedFromAnnotationId": zod.string().nullable(),
+  "publishedFromCreatedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Publish copies of the caller's personal official-part annotations
+ */
+export const PublishAnnotationsParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const publishAnnotationsBodyAnnotationIdsMax = 100;
+
+
+
+export const PublishAnnotationsBody = zod.object({
+  "annotationIds": zod.array(zod.string()).min(1).max(publishAnnotationsBodyAnnotationIdsMax)
+})
+
+export const PublishAnnotationsResponseItem = zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
+  "officialPartVersion": zod.number(),
+  "pageNumber": zod.number(),
+  "x": zod.number(),
+  "y": zod.number(),
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared']),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "publishedFromAnnotationId": zod.string().nullable(),
+  "publishedFromCreatedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const PublishAnnotationsResponse = zod.array(PublishAnnotationsResponseItem)
+
+
+/**
+ * @summary Get the caller's personal annotation defaults
+ */
+export const GetAnnotationPreferencesResponse = zod.object({
+  "personalColor": zod.string()
+})
+
+
+/**
+ * @summary Update the caller's personal annotation defaults
+ */
+export const UpdateAnnotationPreferencesBody = zod.object({
+  "personalColor": zod.string()
+})
+
+export const UpdateAnnotationPreferencesResponse = zod.object({
+  "personalColor": zod.string()
 })
 
 
@@ -1616,7 +1683,8 @@ export const UpdateAnnotationParams = zod.object({
 })
 
 export const UpdateAnnotationBody = zod.object({
-  "officialPartId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
   "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
@@ -1631,7 +1699,8 @@ export const UpdateAnnotationBody = zod.object({
 export const UpdateAnnotationResponse = zod.object({
   "id": zod.string(),
   "pieceId": zod.string(),
-  "officialPartId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
   "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
@@ -1644,6 +1713,8 @@ export const UpdateAnnotationResponse = zod.object({
   "authorId": zod.string(),
   "authorName": zod.string(),
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "publishedFromAnnotationId": zod.string().nullable(),
+  "publishedFromCreatedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })

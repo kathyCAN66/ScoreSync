@@ -23,6 +23,7 @@ import type {
   ActivityItem,
   Annotation,
   AnnotationInput,
+  AnnotationPreferences,
   BulkRosterClaimReviewResult,
   Concert,
   ConcertDetail,
@@ -70,6 +71,7 @@ import type {
   PieceMoveInput,
   PiecePage,
   PieceVersion,
+  PublishAnnotationsInput,
   RosterClaimReviewInput,
   RosterClaimReviewResult,
   RosterImportInput,
@@ -5367,7 +5369,7 @@ export const getCreateAnnotationUrl = (pieceId: string,) => {
 }
 
 /**
- * @summary Add an annotation to an exact official-part PDF version
+ * @summary Add an annotation to an exact official PDF version
  */
 export const createAnnotation = async (pieceId: string,
     annotationInput: AnnotationInput, options?: RequestInit): Promise<Annotation> => {
@@ -5417,7 +5419,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateAnnotationMutationError = ErrorType<unknown>
 
     /**
- * @summary Add an annotation to an exact official-part PDF version
+ * @summary Add an annotation to an exact official PDF version
  */
 export const useCreateAnnotation = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnotation>>, TError,{pieceId: string;data: BodyType<AnnotationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -5428,6 +5430,226 @@ export const useCreateAnnotation = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateAnnotationMutationOptions(options));
+    }
+
+export const getPublishAnnotationsUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/publish`
+}
+
+/**
+ * @summary Publish copies of the caller's personal official-part annotations
+ */
+export const publishAnnotations = async (pieceId: string,
+    publishAnnotationsInput: PublishAnnotationsInput, options?: RequestInit): Promise<Annotation[]> => {
+
+  return customFetch<Annotation[]>(getPublishAnnotationsUrl(pieceId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(publishAnnotationsInput)
+  }
+);}
+
+
+
+
+
+export const getPublishAnnotationsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishAnnotations>>, TError,{pieceId: string;data: BodyType<PublishAnnotationsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishAnnotations>>, TError,{pieceId: string;data: BodyType<PublishAnnotationsInput>}, TContext> => {
+
+const mutationKey = ['publishAnnotations'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishAnnotations>>, {pieceId: string;data: BodyType<PublishAnnotationsInput>}> = (props) => {
+          const {pieceId,data} = props ?? {};
+
+          return  publishAnnotations(pieceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishAnnotationsMutationResult = NonNullable<Awaited<ReturnType<typeof publishAnnotations>>>
+    export type PublishAnnotationsMutationBody = BodyType<PublishAnnotationsInput>
+    export type PublishAnnotationsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Publish copies of the caller's personal official-part annotations
+ */
+export const usePublishAnnotations = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishAnnotations>>, TError,{pieceId: string;data: BodyType<PublishAnnotationsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publishAnnotations>>,
+        TError,
+        {pieceId: string;data: BodyType<PublishAnnotationsInput>},
+        TContext
+      > => {
+      return useMutation(getPublishAnnotationsMutationOptions(options));
+    }
+
+export const getGetAnnotationPreferencesUrl = () => {
+
+
+
+
+  return `/api/annotation-preferences`
+}
+
+/**
+ * @summary Get the caller's personal annotation defaults
+ */
+export const getAnnotationPreferences = async ( options?: RequestInit): Promise<AnnotationPreferences> => {
+
+  return customFetch<AnnotationPreferences>(getGetAnnotationPreferencesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAnnotationPreferencesQueryKey = () => {
+    return [
+    `/api/annotation-preferences`
+    ] as const;
+    }
+
+
+export const getGetAnnotationPreferencesQueryOptions = <TData = Awaited<ReturnType<typeof getAnnotationPreferences>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnnotationPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAnnotationPreferencesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnnotationPreferences>>> = ({ signal }) => getAnnotationPreferences({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnotationPreferences>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAnnotationPreferencesQueryResult = NonNullable<Awaited<ReturnType<typeof getAnnotationPreferences>>>
+export type GetAnnotationPreferencesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the caller's personal annotation defaults
+ */
+
+export function useGetAnnotationPreferences<TData = Awaited<ReturnType<typeof getAnnotationPreferences>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnnotationPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAnnotationPreferencesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAnnotationPreferencesUrl = () => {
+
+
+
+
+  return `/api/annotation-preferences`
+}
+
+/**
+ * @summary Update the caller's personal annotation defaults
+ */
+export const updateAnnotationPreferences = async (annotationPreferences: AnnotationPreferences, options?: RequestInit): Promise<AnnotationPreferences> => {
+
+  return customFetch<AnnotationPreferences>(getUpdateAnnotationPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationPreferences)
+  }
+);}
+
+
+
+
+
+export const getUpdateAnnotationPreferencesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnotationPreferences>>, TError,{data: BodyType<AnnotationPreferences>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAnnotationPreferences>>, TError,{data: BodyType<AnnotationPreferences>}, TContext> => {
+
+const mutationKey = ['updateAnnotationPreferences'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAnnotationPreferences>>, {data: BodyType<AnnotationPreferences>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAnnotationPreferences(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAnnotationPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateAnnotationPreferences>>>
+    export type UpdateAnnotationPreferencesMutationBody = BodyType<AnnotationPreferences>
+    export type UpdateAnnotationPreferencesMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update the caller's personal annotation defaults
+ */
+export const useUpdateAnnotationPreferences = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnotationPreferences>>, TError,{data: BodyType<AnnotationPreferences>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAnnotationPreferences>>,
+        TError,
+        {data: BodyType<AnnotationPreferences>},
+        TContext
+      > => {
+      return useMutation(getUpdateAnnotationPreferencesMutationOptions(options));
     }
 
 export const getUpdateAnnotationUrl = (pieceId: string,

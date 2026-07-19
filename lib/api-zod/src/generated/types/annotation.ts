@@ -6,13 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AnnotationAuthorRole } from './annotationAuthorRole';
+import type { AnnotationTargetKind } from './annotationTargetKind';
 import type { AnnotationType } from './annotationType';
 import type { AnnotationVisibility } from './annotationVisibility';
 
 export interface Annotation {
   id: string;
   pieceId: string;
-  officialPartId: string;
+  targetKind: AnnotationTargetKind;
+  /** @nullable */
+  officialPartId: string | null;
   officialPartVersion: number;
   pageNumber: number;
   x: number;
@@ -25,6 +28,10 @@ export interface Annotation {
   authorId: string;
   authorName: string;
   authorRole: AnnotationAuthorRole;
+  /** @nullable */
+  publishedFromAnnotationId: string | null;
+  /** @nullable */
+  publishedFromCreatedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

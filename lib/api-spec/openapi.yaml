@@ -1081,11 +1081,10 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Annotation"
-
     post:
       operationId: createAnnotation
       tags: [annotations]
-      summary: Add an annotation to an exact official-part PDF version
+      summary: Add an annotation to an exact official PDF version
       parameters:
         - name: pieceId
           in: path
@@ -1105,6 +1104,57 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Annotation"
+
+  /pieces/{pieceId}/annotations/publish:
+    post:
+      operationId: publishAnnotations
+      tags: [annotations]
+      summary: Publish copies of the caller's personal official-part annotations
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublishAnnotationsInput" }
+      responses:
+        "201":
+          description: Published shared annotation copies
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Annotation" }
+
+  /annotation-preferences:
+    get:
+      operationId: getAnnotationPreferences
+      tags: [annotations]
+      summary: Get the caller's personal annotation defaults
+      responses:
+        "200":
+          description: Annotation preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnnotationPreferences" }
+    put:
+      operationId: updateAnnotationPreferences
+      tags: [annotations]
+      summary: Update the caller's personal annotation defaults
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnotationPreferences" }
+      responses:
+        "200":
+          description: Updated annotation preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnnotationPreferences" }
 
   /pieces/{pieceId}/annotations/{annotationId}:
     put:
@@ -2046,14 +2096,17 @@ components:
     # ── Annotations ──
     Annotation:
       type: object
-      required: [id, pieceId, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, createdAt, updatedAt]
+      required: [id, pieceId, targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, publishedFromAnnotationId, publishedFromCreatedAt, createdAt, updatedAt]
       properties:
         id:
           type: string
         pieceId:
           type: string
-        officialPartId:
+        targetKind:
           type: string
+          enum: [official_part, conductor_score]
+        officialPartId:
+          type: [string, "null"]
         officialPartVersion:
           type: integer
         pageNumber:
@@ -2081,6 +2134,11 @@ components:
         authorRole:
           type: string
           enum: [director, section_leader, musician]
+        publishedFromAnnotationId:
+          type: [string, "null"]
+        publishedFromCreatedAt:
+          type: [string, "null"]
+          format: date-time
         createdAt:
           type: string
           format: date-time
@@ -2090,10 +2148,13 @@ components:
 
     AnnotationInput:
       type: object
-      required: [officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility]
+      required: [targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility]
       properties:
-        officialPartId:
+        targetKind:
           type: string
+          enum: [official_part, conductor_score]
+        officialPartId:
+          type: [string, "null"]
         officialPartVersion:
           type: integer
         pageNumber:
@@ -2114,6 +2175,23 @@ components:
         visibility:
           type: string
           enum: [personal, shared]
+
+    PublishAnnotationsInput:
+      type: object
+      required: [annotationIds]
+      properties:
+        annotationIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string }
+
+    AnnotationPreferences:
+      type: object
+      required: [personalColor]
+      properties:
+        personalColor:
+          type: string
 
     # ── Versions ──
     PieceVersion:

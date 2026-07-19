@@ -121,7 +121,8 @@ export const officialPartAssignments = pgTable("official_part_assignments", {
 export const officialPartAnnotations = pgTable("official_part_annotations", {
   id: uuid("id").defaultRandom().primaryKey(),
   pieceId: uuid("piece_id").notNull().references(() => pieces.id, { onDelete: "cascade" }),
-  officialPartId: uuid("official_part_id").notNull().references(() => officialPieceParts.id, { onDelete: "cascade" }),
+  targetKind: text("target_kind").notNull().default("official_part"),
+  officialPartId: uuid("official_part_id").references(() => officialPieceParts.id, { onDelete: "cascade" }),
   officialPartVersion: integer("official_part_version").notNull(),
   pageNumber: integer("page_number").notNull(),
   normalizedX: doublePrecision("normalized_x").notNull(),
@@ -133,11 +134,19 @@ export const officialPartAnnotations = pgTable("official_part_annotations", {
   visibility: text("visibility").notNull(),
   authorId: uuid("author_id").notNull().references(() => profiles.id),
   authorRole: text("author_role").notNull(),
+  publishedFromAnnotationId: uuid("published_from_annotation_id"),
+  publishedFromCreatedAt: timestamp("published_from_created_at", { withTimezone: true }),
   ...timestamps,
 }, (table) => [
   index("official_part_annotations_piece_sort_idx").on(table.pieceId, table.measureNumber, table.pageNumber, table.createdAt),
   index("official_part_annotations_part_version_idx").on(table.officialPartId, table.officialPartVersion, table.pageNumber),
 ]);
+
+export const annotationPreferences = pgTable("annotation_preferences", {
+  userId: uuid("user_id").primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
+  personalColor: text("personal_color").notNull().default("#2563eb"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Delegated section assignment work. It references official sources instead of copying PDFs. */
 export const sectionLeaderAssignmentTasks = pgTable("section_leader_assignment_tasks", {

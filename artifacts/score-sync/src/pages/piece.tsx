@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { useAssignOfficialPart, useCreateOfficialPart, useCreatePieceFile, useCreateSectionLeaderTask, useDeleteOfficialConductorScore, useDeleteOfficialPart, useDeletePieceFile, useGetOfficialPartAssignmentRoster, useGetPiece, useListConcertParticipants, useListOfficialParts, useListPieceSectionLeaderTasks, useListPieceFiles, useReplaceOfficialConductorScore, useUnassignOfficialPart, useUpdateOfficialPart, useUpdatePiece, useUpdateSectionLeaderTask, useDeletePiece } from '@workspace/api-client-react';
 import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle, Trash2, Pencil, RefreshCw, Users, MoreHorizontal } from 'lucide-react';
@@ -90,8 +90,11 @@ export default function PieceViewer() {
   useEffect(() => {
     if (!officialData || activeViewer) return;
     if (officialData.canManageOfficialParts) {
-      if (officialData.conductorScore) setActiveViewer({ kind: 'conductor' });
-      else if (officialData.parts[0]) setActiveViewer({ kind: 'official-part', id: officialData.parts[0].id });
+      // Annotations belong to official parts, not the conductor score. Prefer
+      // an annotatable source when one is available; the conductor score
+      // remains selectable from the official library.
+      if (officialData.parts[0]) setActiveViewer({ kind: 'official-part', id: officialData.parts[0].id });
+      else if (officialData.conductorScore) setActiveViewer({ kind: 'conductor' });
       else setActiveViewer({ kind: 'roster' });
     } else if (officialData.myAssignedPart) setActiveViewer({ kind: 'official-part', id: officialData.myAssignedPart.id });
   }, [officialData, activeViewer]);
@@ -102,6 +105,13 @@ export default function PieceViewer() {
       toast.success('Refreshed private viewer link.');
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to refresh the private viewer link.'); }
   }
+
+  const refreshActiveOfficialPdf = useCallback(async () => {
+    const result = await refetchOfficial();
+    if (activeViewer?.kind === 'conductor') return result.data?.conductorScore?.signedUrl ?? null;
+    if (activeViewer?.kind === 'official-part') return result.data?.parts.find(part => part.id === activeViewer.id)?.signedUrl ?? null;
+    return null;
+  }, [activeViewer, refetchOfficial]);
 
   async function uploadPdf(file: File) {
     if (!id || !user) return;
@@ -227,7 +237,9 @@ export default function PieceViewer() {
           ) : isDirector && activeViewer?.kind === 'roster' ? (
             <AssignmentRosterPanel roster={assignmentData?.roster ?? []} />
           ) : activeOfficialPart ? (
-            <OfficialPartAnnotationViewer pieceId={id!} part={activeOfficialPart} userId={user?.id} isDirector={isDirector} isSectionLeader={Boolean(officialData?.canViewSectionLibrary)} assignedPartId={displayedOfficialPart?.id} />
+            <OfficialPartAnnotationViewer pieceId={id!} target={{ kind: 'official_part', ...activeOfficialPart }} userId={user?.id} isDirector={isDirector} isSectionLeader={Boolean(officialData?.canViewSectionLibrary)} assignedPartId={displayedOfficialPart?.id} onRefreshSignedUrl={refreshActiveOfficialPdf} />
+          ) : isDirector && activeViewer?.kind === 'conductor' && officialData?.conductorScore ? (
+            <OfficialPartAnnotationViewer pieceId={id!} target={{ kind: 'conductor_score', ...officialData.conductorScore }} userId={user?.id} isDirector={isDirector} isSectionLeader={false} onRefreshSignedUrl={refreshActiveOfficialPdf} />
           ) : viewerFile ? (
             <iframe title={viewerFile.originalFilename} src={viewerFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
           ) : (

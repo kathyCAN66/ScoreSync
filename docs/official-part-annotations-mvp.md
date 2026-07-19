@@ -34,3 +34,24 @@ Annotations target `official_part_id` plus the exact `official_part_version`. Th
 - Add, edit, and delete a Personal annotation on that assigned part.
 - Confirm Personal annotations are not visible to other musicians; Shared annotations for the exact assigned part are visible.
 - Attempt to create Shared or annotate an unassigned part and confirm the API denies it.
+
+## Modes, filters, publishing, and conductor-score checklist
+
+### Director
+
+- On an official part, confirm the default filter is **Shared notes**; switch to **All relevant** and confirm visible student personal notes are reviewable but not editable.
+- Switch between **Personal mode** and **Shared to part** before adding a note. Confirm new shared notes use the director color and are scoped to that exact part/version.
+- Select one or more of the director's personal part notes and publish them. Confirm shared copies retain the author, show the published-copy lineage, and leave originals intact.
+- Open the conductor score and confirm only **Personal mode** is available. Add a note, refresh, and confirm it renders only on that exact conductor PDF/version and never appears on an instrument part.
+
+### Section leader
+
+- On a permitted section part, switch between **Personal mode** and **Shared to section**. Confirm shared notes use the section-leader color.
+- Toggle **My notes** and **Section shared**. Confirm only the active section's server-authorized records are visible.
+- Publish a personal official-part note and confirm a shared copy is created without changing the original. Confirm conductor score access and publishing are unavailable.
+
+### Musician
+
+- On the assigned part, confirm **Personal mode** is the only creation mode and **My notes** / **Shared notes** filter only records returned by RLS.
+- Change the personal default color, create another note, and confirm the saved preference is used.
+- Confirm publication controls, section shared mode, conductor-score annotations, and another part's annotations are unavailable.
