@@ -44,10 +44,33 @@ export const GetDashboardResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "coverColor": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "memberCount": zod.number(),
   "concertCount": zod.number(),
   "createdAt": zod.coerce.date()
 })),
+  "archivedEnsembles": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "coverColor": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "memberCount": zod.number(),
+  "concertCount": zod.number(),
+  "createdAt": zod.coerce.date()
+}).and(zod.object({
+  "concerts": zod.array(zod.object({
+  "id": zod.string(),
+  "ensembleId": zod.string(),
+  "title": zod.string(),
+  "date": zod.coerce.date().nullable(),
+  "venue": zod.string().nullish(),
+  "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "pieceCount": zod.number(),
+  "createdAt": zod.coerce.date()
+}))
+}))).optional(),
   "recentActivity": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['piece_added', 'annotation_added', 'concert_created', 'member_joined', 'version_uploaded']),
@@ -75,6 +98,7 @@ export const ListEnsemblesResponseItem = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "coverColor": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "memberCount": zod.number(),
   "concertCount": zod.number(),
   "createdAt": zod.coerce.date()
@@ -99,6 +123,7 @@ export const CreateEnsembleResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "coverColor": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "memberCount": zod.number(),
   "concertCount": zod.number(),
   "createdAt": zod.coerce.date()
@@ -128,6 +153,44 @@ export const JoinEnsembleResponse = zod.object({
   "ensembleName": zod.string(),
   "status": zod.enum(['pending_confirmation'])
 })
+
+
+/**
+ * @summary List archived ensembles (Director only)
+ */
+export const ListArchivedEnsemblesResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "coverColor": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "memberCount": zod.number(),
+  "concertCount": zod.number(),
+  "createdAt": zod.coerce.date()
+})
+export const ListArchivedEnsemblesResponse = zod.array(ListArchivedEnsemblesResponseItem)
+
+
+/**
+ * @summary Persist active dashboard order (Director only)
+ */
+export const UpdateEnsembleOrderBody = zod.object({
+  "ensembleIds": zod.array(zod.string())
+})
+
+export const UpdateEnsembleOrderResponse = zod.void()
+
+
+/**
+ * @summary Persist a user's active display order
+ */
+export const UpdateDisplayOrderBody = zod.object({
+  "itemType": zod.enum(['ensemble', 'concert', 'piece']),
+  "parentId": zod.string().nullish(),
+  "itemIds": zod.array(zod.string())
+})
+
+export const UpdateDisplayOrderResponse = zod.void()
 
 
 /**
@@ -201,6 +264,7 @@ export const GetEnsembleResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "coverColor": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "memberCount": zod.number(),
   "concertCount": zod.number(),
   "createdAt": zod.coerce.date(),
@@ -211,10 +275,68 @@ export const GetEnsembleResponse = zod.object({
   "date": zod.coerce.date().nullable(),
   "venue": zod.string().nullish(),
   "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "pieceCount": zod.number(),
   "createdAt": zod.coerce.date()
-}))
+})),
+  "archivedConcerts": zod.array(zod.object({
+  "id": zod.string(),
+  "ensembleId": zod.string(),
+  "title": zod.string(),
+  "date": zod.coerce.date().nullable(),
+  "venue": zod.string().nullish(),
+  "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "pieceCount": zod.number(),
+  "createdAt": zod.coerce.date()
+})).optional()
 })
+
+
+export const UpdateEnsembleParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+
+
+
+export const UpdateEnsembleBody = zod.object({
+  "name": zod.string().min(1),
+  "description": zod.string().optional(),
+  "coverColor": zod.string().optional()
+})
+
+export const UpdateEnsembleResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "coverColor": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "memberCount": zod.number(),
+  "concertCount": zod.number(),
+  "createdAt": zod.coerce.date()
+})
+
+
+export const DeleteEnsembleParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const DeleteEnsembleResponse = zod.void()
+
+
+export const ArchiveEnsembleParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const ArchiveEnsembleResponse = zod.void()
+
+
+export const RestoreEnsembleParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const RestoreEnsembleResponse = zod.void()
 
 
 /**
@@ -230,6 +352,27 @@ export const GetEnsembleStatsResponse = zod.object({
   "memberCount": zod.number(),
   "annotationCount": zod.number()
 })
+
+
+/**
+ * @summary List archived concerts for an ensemble (Director only)
+ */
+export const ListArchivedConcertsParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const ListArchivedConcertsResponseItem = zod.object({
+  "id": zod.string(),
+  "ensembleId": zod.string(),
+  "title": zod.string(),
+  "date": zod.coerce.date().nullable(),
+  "venue": zod.string().nullish(),
+  "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "pieceCount": zod.number(),
+  "createdAt": zod.coerce.date()
+})
+export const ListArchivedConcertsResponse = zod.array(ListArchivedConcertsResponseItem)
 
 
 /**
@@ -479,6 +622,7 @@ export const ListConcertsResponseItem = zod.object({
   "date": zod.coerce.date().nullable(),
   "venue": zod.string().nullish(),
   "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "pieceCount": zod.number(),
   "createdAt": zod.coerce.date()
 })
@@ -509,6 +653,7 @@ export const CreateConcertResponse = zod.object({
   "date": zod.coerce.date().nullable(),
   "venue": zod.string().nullish(),
   "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "pieceCount": zod.number(),
   "createdAt": zod.coerce.date()
 })
@@ -531,6 +676,7 @@ export const GetConcertResponse = zod.object({
   "date": zod.coerce.date().nullable(),
   "venue": zod.string().nullish(),
   "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
   "pieceCount": zod.number(),
   "createdAt": zod.coerce.date(),
   "pieces": zod.array(zod.object({
@@ -540,6 +686,7 @@ export const GetConcertResponse = zod.object({
   "composer": zod.string().nullable(),
   "arranger": zod.string().nullish(),
   "instrument": zod.string().nullish(),
+  "setOrder": zod.number().optional(),
   "pageCount": zod.number().min(1).nullable(),
   "scoreUploaded": zod.boolean(),
   "annotationCount": zod.number().optional(),
@@ -547,6 +694,54 @@ export const GetConcertResponse = zod.object({
   "createdAt": zod.coerce.date()
 }))
 })
+
+
+export const UpdateConcertParams = zod.object({
+  "concertId": zod.coerce.string()
+})
+
+
+
+
+export const UpdateConcertBody = zod.object({
+  "title": zod.string().min(1),
+  "date": zod.coerce.date().optional(),
+  "venue": zod.string().optional(),
+  "description": zod.string().optional()
+})
+
+export const UpdateConcertResponse = zod.object({
+  "id": zod.string(),
+  "ensembleId": zod.string(),
+  "title": zod.string(),
+  "date": zod.coerce.date().nullable(),
+  "venue": zod.string().nullish(),
+  "description": zod.string().nullish(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "pieceCount": zod.number(),
+  "createdAt": zod.coerce.date()
+})
+
+
+export const DeleteConcertParams = zod.object({
+  "concertId": zod.coerce.string()
+})
+
+export const DeleteConcertResponse = zod.void()
+
+
+export const ArchiveConcertParams = zod.object({
+  "concertId": zod.coerce.string()
+})
+
+export const ArchiveConcertResponse = zod.void()
+
+
+export const RestoreConcertParams = zod.object({
+  "concertId": zod.coerce.string()
+})
+
+export const RestoreConcertResponse = zod.void()
 
 
 /**
@@ -631,6 +826,7 @@ export const ListPiecesResponseItem = zod.object({
   "arranger": zod.string().nullish(),
   "instrument": zod.string().nullish(),
   "pageCount": zod.number(),
+  "setOrder": zod.number().optional(),
   "annotationCount": zod.number().optional(),
   "versionCount": zod.number().optional(),
   "createdAt": zod.coerce.date()
@@ -664,6 +860,7 @@ export const CreatePieceResponse = zod.object({
   "arranger": zod.string().nullish(),
   "instrument": zod.string().nullish(),
   "pageCount": zod.number(),
+  "setOrder": zod.number().optional(),
   "annotationCount": zod.number().optional(),
   "versionCount": zod.number().optional(),
   "createdAt": zod.coerce.date()
@@ -687,10 +884,61 @@ export const GetPieceResponse = zod.object({
   "instrument": zod.string().nullish(),
   "notes": zod.string().nullish(),
   "pageCount": zod.number(),
+  "setOrder": zod.number().optional(),
   "annotationCount": zod.number().optional(),
   "versionCount": zod.number().optional(),
   "createdAt": zod.coerce.date()
 })
+
+
+export const UpdatePieceParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+
+
+
+export const UpdatePieceBody = zod.object({
+  "title": zod.string().min(1),
+  "composer": zod.string().optional(),
+  "arranger": zod.string().optional(),
+  "instrument": zod.string().optional(),
+  "notes": zod.string().optional()
+})
+
+export const UpdatePieceResponse = zod.object({
+  "id": zod.string(),
+  "concertId": zod.string(),
+  "ensembleId": zod.string(),
+  "title": zod.string(),
+  "composer": zod.string().nullable(),
+  "arranger": zod.string().nullish(),
+  "instrument": zod.string().nullish(),
+  "notes": zod.string().nullish(),
+  "pageCount": zod.number(),
+  "setOrder": zod.number().optional(),
+  "annotationCount": zod.number().optional(),
+  "versionCount": zod.number().optional(),
+  "createdAt": zod.coerce.date()
+})
+
+
+export const DeletePieceParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const DeletePieceResponse = zod.void()
+
+
+export const MovePieceParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const MovePieceBody = zod.object({
+  "direction": zod.enum(['up', 'down'])
+})
+
+export const MovePieceResponse = zod.void()
 
 
 /**
@@ -732,6 +980,7 @@ export const ListPieceFilesResponse = zod.object({
   "signedUrl": zod.string()
 })),
   "canUploadConductorScore": zod.boolean(),
+  "canUpload": zod.boolean(),
   "maxUploadBytes": zod.number()
 })
 

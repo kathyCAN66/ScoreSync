@@ -124,6 +124,36 @@ paths:
               schema:
                 $ref: "#/components/schemas/JoinEnsembleResult"
 
+  /ensembles/archive:
+    get:
+      operationId: listArchivedEnsembles
+      tags: [ensembles]
+      summary: List archived ensembles (Director only)
+      responses:
+        "200":
+          description: Archived ensembles
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Ensemble" } } } }
+
+  /ensembles/order:
+    put:
+      operationId: updateEnsembleOrder
+      tags: [ensembles]
+      summary: Persist active dashboard order (Director only)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/EnsembleOrderInput" } } }
+      responses: { "204": { description: Order saved } }
+
+  /display-order:
+    put:
+      operationId: updateDisplayOrder
+      tags: [ensembles]
+      summary: Persist a user's active display order
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DisplayOrderInput" } } }
+      responses: { "204": { description: Order saved } }
+
   /ensembles/join/preview:
     post:
       operationId: previewEnsembleJoin
@@ -216,6 +246,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateEnsemble
+      tags: [ensembles]
+      parameters: [{ name: ensembleId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EnsembleInput" } } } }
+      responses: { "200": { description: Updated ensemble, content: { application/json: { schema: { $ref: "#/components/schemas/Ensemble" } } } } }
+    delete:
+      operationId: deleteEnsemble
+      tags: [ensembles]
+      parameters: [{ name: ensembleId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Deleted } }
+
+  /ensembles/{ensembleId}/archive:
+    post:
+      operationId: archiveEnsemble
+      tags: [ensembles]
+      parameters: [{ name: ensembleId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Archived } }
+  /ensembles/{ensembleId}/restore:
+    post:
+      operationId: restoreEnsemble
+      tags: [ensembles]
+      parameters: [{ name: ensembleId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Restored } }
 
   /ensembles/{ensembleId}/stats:
     get:
@@ -235,6 +289,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EnsembleStats"
+
+  /ensembles/{ensembleId}/archived-concerts:
+    get:
+      operationId: listArchivedConcerts
+      tags: [concerts]
+      summary: List archived concerts for an ensemble (Director only)
+      parameters: [{ name: ensembleId, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Archived concerts
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Concert" } } } }
 
   /ensembles/{ensembleId}/members:
     get:
@@ -555,6 +620,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateConcert
+      tags: [concerts]
+      parameters: [{ name: concertId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ConcertInput" } } } }
+      responses: { "200": { description: Updated concert, content: { application/json: { schema: { $ref: "#/components/schemas/Concert" } } } } }
+    delete:
+      operationId: deleteConcert
+      tags: [concerts]
+      parameters: [{ name: concertId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Deleted } }
+  /concerts/{concertId}/archive:
+    post:
+      operationId: archiveConcert
+      tags: [concerts]
+      parameters: [{ name: concertId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Archived } }
+  /concerts/{concertId}/restore:
+    post:
+      operationId: restoreConcert
+      tags: [concerts]
+      parameters: [{ name: concertId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Restored } }
 
   /concerts/{concertId}/participants:
     get:
@@ -699,6 +787,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updatePiece
+      tags: [pieces]
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PieceInput" } } } }
+      responses: { "200": { description: Updated piece, content: { application/json: { schema: { $ref: "#/components/schemas/PieceDetail" } } } } }
+    delete:
+      operationId: deletePiece
+      tags: [pieces]
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Deleted with private files } }
+  /pieces/{pieceId}/move:
+    post:
+      operationId: movePiece
+      tags: [pieces]
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PieceMoveInput" } } } }
+      responses: { "204": { description: Reordered } }
 
   /pieces/{pieceId}/pages:
     get:
@@ -943,6 +1049,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Ensemble"
+        archivedEnsembles:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArchivedEnsemble"
         recentActivity:
           type: array
           items:
@@ -999,6 +1109,9 @@ components:
           type: string
         coverColor:
           type: ["string", "null"]
+        archivedAt:
+          type: ["string", "null"]
+          format: date-time
         memberCount:
           type: integer
         concertCount:
@@ -1019,6 +1132,9 @@ components:
           type: string
         coverColor:
           type: ["string", "null"]
+        archivedAt:
+          type: ["string", "null"]
+          format: date-time
         memberCount:
           type: integer
         concertCount:
@@ -1027,6 +1143,10 @@ components:
           type: string
           format: date-time
         concerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Concert"
+        archivedConcerts:
           type: array
           items:
             $ref: "#/components/schemas/Concert"
@@ -1081,6 +1201,37 @@ components:
           type: string
         coverColor:
           type: string
+
+    EnsembleOrderInput:
+      type: object
+      required: [ensembleIds]
+      properties:
+        ensembleIds:
+          type: array
+          items: { type: string }
+
+    DisplayOrderInput:
+      type: object
+      required: [itemType, itemIds]
+      properties:
+        itemType:
+          type: string
+          enum: [ensemble, concert, piece]
+        parentId:
+          type: [string, "null"]
+        itemIds:
+          type: array
+          items: { type: string }
+
+    ArchivedEnsemble:
+      allOf:
+        - $ref: "#/components/schemas/Ensemble"
+        - type: object
+          required: [concerts]
+          properties:
+            concerts:
+              type: array
+              items: { $ref: "#/components/schemas/Concert" }
 
     JoinEnsembleInput:
       type: object
@@ -1248,6 +1399,9 @@ components:
           type: ["string", "null"]
         description:
           type: ["string", "null"]
+        archivedAt:
+          type: ["string", "null"]
+          format: date-time
         pieceCount:
           type: integer
         createdAt:
@@ -1271,6 +1425,9 @@ components:
           type: ["string", "null"]
         description:
           type: ["string", "null"]
+        archivedAt:
+          type: ["string", "null"]
+          format: date-time
         pieceCount:
           type: integer
         createdAt:
@@ -1337,6 +1494,8 @@ components:
           type: ["string", "null"]
         instrument:
           type: ["string", "null"]
+        setOrder:
+          type: integer
         pageCount:
           type: [integer, "null"]
           minimum: 1
@@ -1368,6 +1527,8 @@ components:
           type: ["string", "null"]
         pageCount:
           type: integer
+        setOrder:
+          type: integer
         annotationCount:
           type: integer
         versionCount:
@@ -1397,6 +1558,8 @@ components:
         notes:
           type: ["string", "null"]
         pageCount:
+          type: integer
+        setOrder:
           type: integer
         annotationCount:
           type: integer
@@ -1447,13 +1610,15 @@ components:
 
     PieceFilesResponse:
       type: object
-      required: [files, canUploadConductorScore, maxUploadBytes]
+      required: [files, canUpload, canUploadConductorScore, maxUploadBytes]
       properties:
         files:
           type: array
           items:
             $ref: "#/components/schemas/PieceFile"
         canUploadConductorScore:
+          type: boolean
+        canUpload:
           type: boolean
         maxUploadBytes:
           type: integer
@@ -1487,6 +1652,14 @@ components:
           type: string
         notes:
           type: string
+
+    PieceMoveInput:
+      type: object
+      required: [direction]
+      properties:
+        direction:
+          type: string
+          enum: [up, down]
 
     # ── Annotations ──
     Annotation:

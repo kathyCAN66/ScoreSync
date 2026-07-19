@@ -16,6 +16,8 @@ export interface Concert {
   venue?: string | null;
   /** @nullable */
   description?: string | null;
+  /** @nullable */
+  archivedAt?: Date | null;
   pieceCount: number;
   createdAt: Date;
 }

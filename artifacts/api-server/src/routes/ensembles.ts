@@ -14,7 +14,7 @@ async function countsForEnsemble(ensembleId: string, req: Parameters<typeof requ
   const supabase = requestSupabase(req);
   const [{ count: memberCount, error: memberError }, { count: concertCount, error: concertError }] = await Promise.all([
     supabase.from("ensemble_memberships").select("id", { count: "exact", head: true }).eq("ensemble_id", ensembleId),
-    supabase.from("concerts").select("id", { count: "exact", head: true }).eq("ensemble_id", ensembleId),
+    supabase.from("concerts").select("id", { count: "exact", head: true }).eq("ensemble_id", ensembleId).is("archived_at", null),
   ]);
   if (memberError || concertError) throw memberError ?? concertError;
   return { memberCount: memberCount ?? 0, concertCount: concertCount ?? 0 };
@@ -23,9 +23,14 @@ async function countsForEnsemble(ensembleId: string, req: Parameters<typeof requ
 router.get("/ensembles", async (req, res) => {
   try {
     const supabase = requestSupabase(req);
-    const { data, error } = await supabase.from("ensembles").select("id, name, description, cover_color, created_at").order("created_at", { ascending: false });
-    if (error) throw error;
-    res.json(await Promise.all((data ?? []).map(async (ensemble) => ({ ...await countsForEnsemble(ensemble.id, req), id: ensemble.id, name: ensemble.name, description: ensemble.description, coverColor: ensemble.cover_color, createdAt: ensemble.created_at }))));
+    const [{ data, error }, { data: orders, error: orderError }] = await Promise.all([
+      supabase.from("ensembles").select("id, name, description, cover_color, archived_at, created_at").is("archived_at", null).order("created_at", { ascending: false }),
+      supabase.from("user_display_orders").select("item_id, position").eq("user_id", req.user!.id).eq("item_type", "ensemble").is("parent_id", null),
+    ]);
+    if (error || orderError) throw error ?? orderError;
+    const positions = new Map((orders ?? []).map((order) => [order.item_id, order.position]));
+    const sorted = [...(data ?? [])].sort((left, right) => (positions.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (positions.get(right.id) ?? Number.MAX_SAFE_INTEGER) || new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+    res.json(await Promise.all(sorted.map(async (ensemble) => ({ ...await countsForEnsemble(ensemble.id, req), id: ensemble.id, name: ensemble.name, description: ensemble.description, coverColor: ensemble.cover_color, archivedAt: ensemble.archived_at, createdAt: ensemble.created_at }))));
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -39,6 +44,53 @@ router.post("/ensembles", async (req, res) => {
     }).select("id, name, description, cover_color, created_at").single();
     if (error) throw error;
     res.status(201).json({ id: data.id, name: data.name, description: data.description, coverColor: data.cover_color, createdAt: data.created_at, memberCount: 1, concertCount: 0 });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/ensembles/order", async (req, res) => {
+  try {
+    if (req.user!.role !== "director") { res.status(403).json({ error: "Director access required" }); return; }
+    const ids = req.body?.ensembleIds;
+    if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string")) { res.status(400).json({ error: "ensembleIds is required" }); return; }
+    const supabase = requestSupabase(req);
+    const { data: ensembles, error: ensemblesError } = await supabase.from("ensembles").select("id").in("id", ids).is("archived_at", null);
+    if (ensemblesError) throw ensemblesError;
+    if ((ensembles ?? []).length !== ids.length || new Set(ids).size !== ids.length) { res.status(400).json({ error: "Order must contain each active accessible ensemble once" }); return; }
+    const { error } = await supabase.from("ensemble_dashboard_orders").upsert(ids.map((ensembleId, position) => ({ user_id: req.user!.id, ensemble_id: ensembleId, position })), { onConflict: "user_id,ensemble_id" });
+    if (error) throw error;
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/display-order", async (req, res) => {
+  try {
+    const { itemType, parentId = null, itemIds } = req.body ?? {};
+    if (!['ensemble', 'concert', 'piece'].includes(itemType) || !Array.isArray(itemIds) || itemIds.some((id) => typeof id !== 'string') || new Set(itemIds).size !== itemIds.length) { res.status(400).json({ error: 'Invalid display order' }); return; }
+    if ((itemType === 'ensemble') !== (parentId === null) || (itemType !== 'ensemble' && typeof parentId !== 'string')) { res.status(400).json({ error: 'Invalid display-order scope' }); return; }
+    const supabase = requestSupabase(req);
+    let query = itemType === 'ensemble'
+      ? supabase.from('ensembles').select('id').in('id', itemIds).is('archived_at', null)
+      : itemType === 'concert'
+        ? supabase.from('concerts').select('id').in('id', itemIds).eq('ensemble_id', parentId).is('archived_at', null)
+        : supabase.from('pieces').select('id, concerts!pieces_concert_id_fkey!inner(ensemble_id, archived_at, ensembles!concerts_ensemble_id_fkey!inner(archived_at))').in('id', itemIds).eq('concert_id', parentId);
+    const { data, error } = await query;
+    if (error) throw error;
+    if ((data ?? []).length !== itemIds.length) { res.status(403).json({ error: 'Items must be active and accessible' }); return; }
+    const deleteQuery = supabase.from('user_display_orders').delete().eq('user_id', req.user!.id).eq('item_type', itemType);
+    if (parentId === null) deleteQuery.is('parent_id', null); else deleteQuery.eq('parent_id', parentId);
+    const { error: deleteError } = await deleteQuery; if (deleteError) throw deleteError;
+    if (itemIds.length) { const { error: insertError } = await supabase.from('user_display_orders').insert(itemIds.map((itemId, position) => ({ user_id: req.user!.id, item_type: itemType, parent_id: parentId, item_id: itemId, position }))); if (insertError) throw insertError; }
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/ensembles/archive", async (req, res) => {
+  try {
+    if (req.user!.role !== "director") { res.status(403).json({ error: "Director access required" }); return; }
+    const supabase = requestSupabase(req);
+    const { data, error } = await supabase.from("ensembles").select("id, name, description, cover_color, archived_at, created_at").not("archived_at", "is", null).order("archived_at", { ascending: false });
+    if (error) throw error;
+    res.json(await Promise.all((data ?? []).map(async (ensemble) => ({ ...await countsForEnsemble(ensemble.id, req), id: ensemble.id, name: ensemble.name, description: ensemble.description, coverColor: ensemble.cover_color, archivedAt: ensemble.archived_at, createdAt: ensemble.created_at }))));
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -162,19 +214,57 @@ router.get("/ensembles/:ensembleId", async (req, res) => {
   try {
     if (!await requireMember(req, res, req.params.ensembleId)) return;
     const supabase = requestSupabase(req);
-    const [{ data: ensemble, error: ensembleError }, { data: concerts, error: concertsError }] = await Promise.all([
-      supabase.from("ensembles").select("id, name, description, cover_color, created_at").eq("id", req.params.ensembleId).single(),
-      supabase.from("concerts").select("id, ensemble_id, title, date, venue, description, created_at").eq("ensemble_id", req.params.ensembleId).order("date"),
+    const [{ data: ensemble, error: ensembleError }, { data: concerts, error: concertsError }, { data: archivedConcerts, error: archivedError }, { data: orders, error: orderError }] = await Promise.all([
+      supabase.from("ensembles").select("id, name, description, cover_color, archived_at, created_at").eq("id", req.params.ensembleId).single(),
+      supabase.from("concerts").select("id, ensemble_id, title, date, venue, description, archived_at, created_at").eq("ensemble_id", req.params.ensembleId).is("archived_at", null).order("date"),
+      supabase.from("concerts").select("id, ensemble_id, title, date, venue, description, archived_at, created_at").eq("ensemble_id", req.params.ensembleId).not("archived_at", "is", null).order("archived_at", { ascending: false }),
+      supabase.from("user_display_orders").select("item_id, position").eq("user_id", req.user!.id).eq("item_type", "concert").eq("parent_id", req.params.ensembleId),
     ]);
-    if (ensembleError || concertsError) throw ensembleError ?? concertsError;
-    const concertDetails = await Promise.all((concerts ?? []).map(async (concert) => {
+    if (ensembleError || concertsError || archivedError || orderError) throw ensembleError ?? concertsError ?? archivedError ?? orderError;
+    const positions = new Map((orders ?? []).map((order) => [order.item_id, order.position]));
+    const orderedConcerts = [...(concerts ?? [])].sort((left, right) => (positions.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (positions.get(right.id) ?? Number.MAX_SAFE_INTEGER) || new Date(left.date ?? left.created_at).getTime() - new Date(right.date ?? right.created_at).getTime());
+    const formatConcerts = async (items: typeof concerts) => Promise.all((items ?? []).map(async (concert) => {
       const { count, error } = await supabase.from("pieces").select("id", { count: "exact", head: true }).eq("concert_id", concert.id);
       if (error) throw error;
-      return { id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, pieceCount: count ?? 0, createdAt: concert.created_at };
+      return { id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, archivedAt: concert.archived_at, pieceCount: count ?? 0, createdAt: concert.created_at };
     }));
+    const concertDetails = await formatConcerts(orderedConcerts);
+    const archivedConcertDetails = await formatConcerts(archivedConcerts);
     const counts = await countsForEnsemble(ensemble.id, req);
-    res.json({ id: ensemble.id, name: ensemble.name, description: ensemble.description, coverColor: ensemble.cover_color, createdAt: ensemble.created_at, ...counts, concerts: concertDetails });
+    res.json({ id: ensemble.id, name: ensemble.name, description: ensemble.description, coverColor: ensemble.cover_color, archivedAt: ensemble.archived_at, createdAt: ensemble.created_at, ...counts, concerts: concertDetails, archivedConcerts: archivedConcertDetails });
   } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/ensembles/:ensembleId/archived-concerts", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const supabase = requestSupabase(req);
+    const { data, error } = await supabase.from("concerts").select("id, ensemble_id, title, date, venue, description, archived_at, created_at").eq("ensemble_id", req.params.ensembleId).not("archived_at", "is", null).order("archived_at", { ascending: false });
+    if (error) throw error;
+    res.json(await Promise.all((data ?? []).map(async (concert) => { const { count, error: countError } = await supabase.from("pieces").select("id", { count: "exact", head: true }).eq("concert_id", concert.id); if (countError) throw countError; return { id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, archivedAt: concert.archived_at, pieceCount: count ?? 0, createdAt: concert.created_at }; })));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/ensembles/:ensembleId", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const { name, description, coverColor } = req.body ?? {};
+    if (typeof name !== "string" || !name.trim()) { res.status(400).json({ error: "A name is required" }); return; }
+    const { data, error } = await requestSupabase(req).from("ensembles").update({ name: name.trim(), description: typeof description === "string" ? description : "", cover_color: typeof coverColor === "string" && coverColor ? coverColor : null }).eq("id", req.params.ensembleId).select("id, name, description, cover_color, archived_at, created_at").single();
+    if (error) throw error;
+    const counts = await countsForEnsemble(data.id, req);
+    res.json({ id: data.id, name: data.name, description: data.description, coverColor: data.cover_color, archivedAt: data.archived_at, createdAt: data.created_at, ...counts });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/ensembles/:ensembleId/archive", async (req, res) => {
+  try { if (!await requireDirector(req, res, req.params.ensembleId)) return; const { error } = await requestSupabase(req).from("ensembles").update({ archived_at: new Date().toISOString() }).eq("id", req.params.ensembleId); if (error) throw error; res.status(204).end(); } catch (error) { sendDatabaseError(res, error); }
+});
+router.post("/ensembles/:ensembleId/restore", async (req, res) => {
+  try { if (!await requireDirector(req, res, req.params.ensembleId)) return; const { error } = await requestSupabase(req).from("ensembles").update({ archived_at: null }).eq("id", req.params.ensembleId); if (error) throw error; res.status(204).end(); } catch (error) { sendDatabaseError(res, error); }
+});
+router.delete("/ensembles/:ensembleId", async (req, res) => {
+  try { if (!await requireDirector(req, res, req.params.ensembleId)) return; const { error } = await requestSupabase(req).from("ensembles").delete().eq("id", req.params.ensembleId); if (error) throw error; res.status(204).end(); } catch (error) { sendDatabaseError(res, error); }
 });
 
 router.get("/ensembles/:ensembleId/stats", async (req, res) => {

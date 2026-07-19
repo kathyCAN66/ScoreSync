@@ -12,6 +12,8 @@ export interface Ensemble {
   description: string;
   /** @nullable */
   coverColor?: string | null;
+  /** @nullable */
+  archivedAt?: Date | null;
   memberCount: number;
   concertCount: number;
   createdAt: Date;

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'wouter';
-import { useGetEnsemble, useGetEnsembleStats, useListEnsembleMembers, useListEnsembleInstruments, useCreateEnsembleInstrument, useUpdateEnsembleInstrument, useDeleteEnsembleInstrument, useUpdateEnsembleMember, useUpdateMyEnsembleMembership, useRemoveEnsembleMember, useImportEnsembleRoster, useListEnsembleRosterRecords, useReviewEnsembleRosterClaim, getListEnsembleMembersQueryKey, getListEnsembleInstrumentsQueryKey, getListEnsembleRosterRecordsQueryKey } from '@workspace/api-client-react';
+import { useGetEnsemble, useGetEnsembleStats, useListEnsembleMembers, useListEnsembleInstruments, useCreateEnsembleInstrument, useUpdateEnsembleInstrument, useDeleteEnsembleInstrument, useUpdateEnsembleMember, useUpdateMyEnsembleMembership, useRemoveEnsembleMember, useImportEnsembleRoster, useListEnsembleRosterRecords, useReviewEnsembleRosterClaim, useUpdateEnsemble, useArchiveEnsemble, useDeleteEnsemble, useListArchivedConcerts, useRestoreConcert, useUpdateDisplayOrder, getListArchivedConcertsQueryKey, getListEnsemblesQueryKey, getGetDashboardQueryKey, getGetEnsembleQueryKey, getListEnsembleMembersQueryKey, getListEnsembleInstrumentsQueryKey, getListEnsembleRosterRecordsQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -13,7 +13,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { CreateConcertDialog, JoinCodeManager } from '@/components/create-dialogs';
-import { Users, Music, FileText, CalendarDays, ChevronRight, UserCog, UserMinus } from 'lucide-react';
+import { Users, Music, FileText, CalendarDays, ChevronRight, UserCog, UserMinus, Pencil, Archive, Trash2, ChevronDown, GripVertical } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
 
 export default function EnsembleDetail() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +24,13 @@ export default function EnsembleDetail() {
   const { data: stats } = useGetEnsembleStats(id!);
   const { data: members } = useListEnsembleMembers(id!);
   const { data: instruments } = useListEnsembleInstruments(id!);
+  const queryClient = useQueryClient(); const updateEnsemble = useUpdateEnsemble(); const archiveEnsemble = useArchiveEnsemble(); const deleteEnsemble = useDeleteEnsemble();
+  const [editing, setEditing] = useState(false); const [pending, setPending] = useState<'archive' | 'delete' | null>(null); const [form, setForm] = useState({ name: '', description: '', coverColor: '' });
+  const [showArchive, setShowArchive] = useState(false); const { data: archivedConcerts = [] } = useListArchivedConcerts(id!, { query: { enabled: isDirector && showArchive, queryKey: getListArchivedConcertsQueryKey(id!) } }); const restoreConcert = useRestoreConcert();
+  const [draggedConcertId, setDraggedConcertId] = useState<string | null>(null); const displayOrder = useUpdateDisplayOrder();
+  const reorderConcert = (targetId: string) => { if (!draggedConcertId || draggedConcertId === targetId || !ensemble) return; const ids = (ensemble.concerts ?? []).map(concert => concert.id); const from = ids.indexOf(draggedConcertId); const to = ids.indexOf(targetId); ids.splice(to, 0, ids.splice(from, 1)[0]); displayOrder.mutate({ data: { itemType: 'concert', parentId: id!, itemIds: ids } }, { onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetEnsembleQueryKey(id!) }), onError: error => toast.error(error.message || 'Unable to save concert order') }); setDraggedConcertId(null); };
+  React.useEffect(() => { if (ensemble) setForm({ name: ensemble.name, description: ensemble.description, coverColor: ensemble.coverColor || '#6e3025' }); }, [ensemble]);
+  const refresh = () => { queryClient.invalidateQueries({ queryKey: getGetEnsembleQueryKey(id!) }); queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() }); queryClient.invalidateQueries({ queryKey: getListEnsemblesQueryKey() }); };
 
   if (ensLoading || !ensemble) return <div className="p-8 w-full"><Skeleton className="h-64 w-full" /></div>;
 
@@ -41,11 +49,10 @@ export default function EnsembleDetail() {
                   {ensemble.name.charAt(0)}
                 </div>
                 <div>
-                  <h1 className="text-4xl lg:text-5xl font-serif font-bold tracking-tight text-foreground">{ensemble.name}</h1>
-                  <p className="text-muted-foreground mt-3 text-lg leading-relaxed max-w-2xl">{ensemble.description}</p>
+                  {editing ? <div className="space-y-2"><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /><Textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /><Input type="color" value={form.coverColor} onChange={e => setForm({ ...form, coverColor: e.target.value })} /><div className="flex gap-2"><Button size="sm" disabled={updateEnsemble.isPending} onClick={() => updateEnsemble.mutate({ ensembleId: id!, data: form }, { onSuccess: () => { refresh(); setEditing(false); toast.success('Ensemble updated'); }, onError: e => toast.error(e.message || 'Unable to update ensemble') })}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></div></div> : <><h1 className="text-4xl lg:text-5xl font-serif font-bold tracking-tight text-foreground">{ensemble.name}</h1><p className="text-muted-foreground mt-3 text-lg leading-relaxed max-w-2xl">{ensemble.description}</p></>}
                 </div>
               </div>
-              {isDirector && <CreateConcertDialog ensembleId={ensemble.id} />}
+              {isDirector && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="w-4 h-4 mr-1" /> Edit</Button><Button size="sm" variant="outline" onClick={() => setPending('archive')}><Archive className="w-4 h-4 mr-1" /> Archive</Button><Button size="sm" variant="destructive" onClick={() => setPending('delete')}><Trash2 className="w-4 h-4 mr-1" /> Delete</Button><CreateConcertDialog ensembleId={ensemble.id} /></div>}
             </div>
 
             {isDirector && <JoinCodeManager ensembleId={ensemble.id} />}
@@ -62,7 +69,7 @@ export default function EnsembleDetail() {
           </header>
 
           <div className="space-y-6">
-            <h2 className="text-2xl font-serif font-bold text-foreground">Concert Folders</h2>
+            <div className="flex items-center justify-between"><h2 className="text-2xl font-serif font-bold text-foreground">Concert Folders</h2>{isDirector && <Button size="sm" variant="ghost" onClick={() => setShowArchive(value => !value)}>{showArchive ? 'Hide Archive' : 'Archive'}</Button>}</div>
             {ensemble.concerts?.length === 0 ? (
               <div className="p-16 text-center border border-dashed rounded-xl bg-muted/20 text-muted-foreground">
                 <FolderHeart className="w-12 h-12 mx-auto mb-4 opacity-20" />
@@ -72,7 +79,9 @@ export default function EnsembleDetail() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {ensemble.concerts?.map(concert => (
-                  <Link key={concert.id} href={`/ensembles/${ensemble.id}/concerts/${concert.id}`} className="block group">
+                  <div key={concert.id} draggable onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', concert.id); setDraggedConcertId(concert.id); }} onDragOver={event => event.preventDefault()} onDrop={() => reorderConcert(concert.id)} className="group relative cursor-grab active:cursor-grabbing">
+                  <GripVertical className="absolute left-2 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-muted-foreground opacity-0 group-hover:opacity-100" />
+                  <Link href={`/ensembles/${ensemble.id}/concerts/${concert.id}`} className="block group">
                     <Card className="hover:border-primary/40 hover:shadow-md transition-all duration-200 border-transparent bg-card">
                       <CardHeader className="p-6">
                         <div className="flex justify-between items-start">
@@ -91,9 +100,12 @@ export default function EnsembleDetail() {
                       </CardHeader>
                     </Card>
                   </Link>
+                  </div>
                 ))}
               </div>
             )}
+            {!ensemble.archivedAt && (ensemble.archivedConcerts?.length ?? 0) > 0 && <ArchivedConcerts concerts={ensemble.archivedConcerts ?? []} ensembleId={ensemble.id} />}
+            {isDirector && showArchive && <div className="rounded-xl border p-5"><h3 className="font-serif text-xl font-bold">Archived concerts</h3>{archivedConcerts.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">No archived concerts.</p> : <div className="mt-3 space-y-2">{archivedConcerts.map(concert => <div key={concert.id} className="flex items-center justify-between rounded-lg border p-3"><span>{concert.title} <span className="text-sm text-muted-foreground">· {concert.pieceCount} pieces</span></span><Button size="sm" onClick={() => restoreConcert.mutate({ concertId: concert.id }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetEnsembleQueryKey(id!) }); queryClient.invalidateQueries({ queryKey: getListArchivedConcertsQueryKey(id!) }); toast.success('Concert restored'); }, onError: e => toast.error(e.message || 'Unable to restore concert') })}>Restore</Button></div>)}</div>}</div>}
           </div>
         </div>
       </div>
@@ -112,8 +124,14 @@ export default function EnsembleDetail() {
           ))}
         </div>
       </aside>
+      <AlertDialog open={Boolean(pending)} onOpenChange={open => !open && setPending(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{pending === 'delete' ? 'Delete this ensemble?' : 'Archive this ensemble?'}</AlertDialogTitle><AlertDialogDescription>{pending === 'delete' ? 'This permanently removes this ensemble and its scoped concerts, pieces, memberships, and files. User accounts and other ensembles are not affected.' : 'Archived ensembles are hidden from normal views and can be restored from the director Archive view.'}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className={pending === 'delete' ? 'bg-destructive text-destructive-foreground' : ''} onClick={event => { event.preventDefault(); const action = pending === 'delete' ? deleteEnsemble : archiveEnsemble; action.mutate({ ensembleId: id! }, { onSuccess: () => { toast.success(pending === 'delete' ? 'Ensemble deleted' : 'Ensemble archived'); window.location.assign('/'); }, onError: e => toast.error(e.message || 'Unable to complete request') }); }}>Confirm</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </div>
   );
+}
+
+function ArchivedConcerts({ concerts, ensembleId }: { concerts: { id: string; title: string; pieceCount: number }[]; ensembleId: string }) {
+  const [open, setOpen] = useState(false);
+  return <div className="rounded-xl border bg-muted/20 p-5"><button className="flex w-full items-center justify-between text-left" onClick={() => setOpen(value => !value)}><span className="font-serif text-xl font-bold">Archived concerts</span><ChevronDown className={`h-5 w-5 transition-transform ${open ? '' : '-rotate-90'}`} /></button>{open && <div className="mt-3 space-y-2">{concerts.map(concert => <Link key={concert.id} href={`/ensembles/${ensembleId}/concerts/${concert.id}`} className="block rounded border bg-background p-3 hover:border-primary/40"><span className="font-medium">{concert.title}</span><span className="ml-2 text-sm text-muted-foreground">{concert.pieceCount} pieces · read-only</span></Link>)}</div>}</div>;
 }
 
 type CsvRosterRow = { line: number; studentName: string; grade: string; mainInstrument: string; skipped: boolean; parseError?: string };
@@ -137,6 +155,7 @@ function parseCsv(text: string): string[][] {
 }
 
 function RosterImportPanel({ ensembleId, instruments }: { ensembleId: string; instruments: { id: string; name: string }[] }) {
+  const [open, setOpen] = useState(() => localStorage.getItem(`scoresync:import-roster:${ensembleId}`) !== 'collapsed');
   const [rows, setRows] = useState<CsvRosterRow[]>([]);
   const [fileError, setFileError] = useState('');
   const queryClient = useQueryClient();
@@ -192,7 +211,7 @@ function RosterImportPanel({ ensembleId, instruments }: { ensembleId: string; in
     onError: (error) => toast.error(error.message || `Unable to ${approve ? 'approve' : 'reject'} claim`),
   });
   return <div className="mt-6 rounded-xl border bg-muted/20 p-4">
-    <p className="text-sm font-semibold">CSV roster import</p><p className="mt-1 text-xs text-muted-foreground">Export a Google Sheet as CSV. Required columns: student name, grade, main instrument.</p>
+    <button className="flex items-center gap-2 text-sm font-semibold" onClick={() => setOpen(value => { localStorage.setItem(`scoresync:import-roster:${ensembleId}`, value ? 'collapsed' : 'expanded'); return !value; })}>CSV roster import <ChevronDown className={`w-4 h-4 transition-transform ${open ? '' : '-rotate-90'}`} /></button>{open && <><p className="mt-1 text-xs text-muted-foreground">Export a Google Sheet as CSV. Required columns: student name, grade, main instrument.</p>
     <Input className="mt-3 h-9 text-xs" type="file" accept=".csv,text/csv" onChange={(event) => loadFile(event.target.files?.[0])} />
     {fileError && <p className="mt-2 text-xs text-destructive">{fileError}</p>}
     {rows.length > 0 && <div className="mt-3 space-y-2"><p className="text-xs text-muted-foreground">Preview: {readyRows.length} valid · {rows.filter((row) => !row.skipped && rowIssue(row).includes('Duplicate')).length} duplicate · {rows.filter((row) => !row.skipped && rowIssue(row) === 'Unknown instrument').length} unknown instrument · {rows.filter((row) => !row.skipped && rowIssue(row) && !rowIssue(row).includes('Duplicate') && rowIssue(row) !== 'Unknown instrument').length} other errors</p>
@@ -207,7 +226,7 @@ function RosterImportPanel({ ensembleId, instruments }: { ensembleId: string; in
         </tbody></table>
       </div>}
     </div>
-  </div>;
+  </>}</div>;
 }
 
 function InstrumentCatalog({ ensembleId, instruments }: { ensembleId: string; instruments: { id: string; name: string; isDefault: boolean }[] }) {

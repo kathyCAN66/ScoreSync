@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ActivityItem } from './activityItem';
+import type { ArchivedEnsemble } from './archivedEnsemble';
 import type { Ensemble } from './ensemble';
 import type { GlobalStats } from './globalStats';
 import type { User } from './user';
@@ -13,6 +14,7 @@ import type { User } from './user';
 export interface Dashboard {
   user: User;
   ensembles: Ensemble[];
+  archivedEnsembles?: ArchivedEnsemble[];
   recentActivity: ActivityItem[];
   stats: GlobalStats;
 }

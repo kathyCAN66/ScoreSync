@@ -17,6 +17,7 @@ export interface Piece {
   /** @nullable */
   instrument?: string | null;
   pageCount: number;
+  setOrder?: number;
   annotationCount?: number;
   versionCount?: number;
   createdAt: Date;

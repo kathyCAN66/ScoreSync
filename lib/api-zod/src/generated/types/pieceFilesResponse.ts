@@ -10,5 +10,6 @@ import type { PieceFile } from './pieceFile';
 export interface PieceFilesResponse {
   files: PieceFile[];
   canUploadConductorScore: boolean;
+  canUpload: boolean;
   maxUploadBytes: number;
 }

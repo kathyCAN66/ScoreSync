@@ -76,9 +76,9 @@ router.get("/concerts/:concertId/pieces", async (req, res) => {
     if (concertError) throw concertError;
     if (!concert) { res.status(404).json({ error: "Concert not found" }); return; }
     if (!await requireMember(req, res, concert.ensemble_id)) return;
-    const { data, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, page_count, created_at").eq("concert_id", concert.id).order("created_at");
+    const { data, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, page_count, set_order, created_at").eq("concert_id", concert.id).order("set_order");
     if (error) throw error;
-    res.json((data ?? []).map((piece) => ({ id: piece.id, concertId: piece.concert_id, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at })));
+    res.json((data ?? []).map((piece) => ({ id: piece.id, concertId: piece.concert_id, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, pageCount: piece.page_count, setOrder: piece.set_order, annotationCount: 0, versionCount: 1, createdAt: piece.created_at })));
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -96,23 +96,25 @@ router.post("/concerts/:concertId/pieces", async (req, res) => {
     if (concertError) throw concertError;
     if (!concert) { res.status(404).json({ error: "Concert not found" }); return; }
     if (!await requireDirector(req, res, concert.ensemble_id)) return;
-    const { data, error } = await supabase.from("pieces").insert({ concert_id: concert.id, title: parsed.data.title, composer: parsed.data.composer ?? null, arranger: parsed.data.arranger ?? null, instrument: parsed.data.instrument ?? null, notes: parsed.data.notes ?? null, page_count: 0 }).select("id, concert_id, title, composer, arranger, instrument, page_count, created_at").single();
+    const { count, error: countError } = await supabase.from("pieces").select("id", { count: "exact", head: true }).eq("concert_id", concert.id);
+    if (countError) throw countError;
+    const { data, error } = await supabase.from("pieces").insert({ concert_id: concert.id, title: parsed.data.title, composer: parsed.data.composer ?? null, arranger: parsed.data.arranger ?? null, instrument: parsed.data.instrument ?? null, notes: parsed.data.notes ?? null, page_count: 0, set_order: (count ?? 0) + 1 }).select("id, concert_id, title, composer, arranger, instrument, page_count, set_order, created_at").single();
     if (error) throw error;
     const { error: activityError } = await supabase.from("activity_events").insert({ ensemble_id: concert.ensemble_id, concert_id: concert.id, piece_id: data.id, actor_id: req.user!.id, type: "piece_added", description: `Added ${data.title}` });
     if (activityError) throw activityError;
-    res.status(201).json({ id: data.id, concertId: data.concert_id, title: data.title, composer: data.composer, arranger: data.arranger, instrument: data.instrument, pageCount: data.page_count, annotationCount: 0, versionCount: 1, createdAt: data.created_at });
+    res.status(201).json({ id: data.id, concertId: data.concert_id, title: data.title, composer: data.composer, arranger: data.arranger, instrument: data.instrument, pageCount: data.page_count, setOrder: data.set_order, annotationCount: 0, versionCount: 1, createdAt: data.created_at });
   } catch (error) { sendDatabaseError(res, error); }
 });
 
 /** GET /api/pieces/:pieceId */
 async function getAccessiblePiece(req: Parameters<typeof requestSupabase>[0], pieceId: string) {
   const supabase = requestSupabase(req);
-  const { data: piece, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, notes, page_count, created_at, concerts!pieces_concert_id_fkey(ensemble_id)").eq("id", pieceId).maybeSingle();
+  const { data: piece, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, notes, page_count, set_order, created_at, concerts!pieces_concert_id_fkey(ensemble_id, archived_at, ensembles!concerts_ensemble_id_fkey(archived_at))").eq("id", pieceId).maybeSingle();
   if (error) throw error;
   if (!piece) return null;
-  const concert = piece.concerts as unknown as { ensemble_id: string } | null;
+  const concert = piece.concerts as unknown as { ensemble_id: string; archived_at: string | null; ensembles: { archived_at: string | null } | null } | null;
   if (!concert) return null;
-  return { piece, ensembleId: concert.ensemble_id };
+  return { piece, ensembleId: concert.ensemble_id, archived: Boolean(concert.archived_at || concert.ensembles?.archived_at) };
 }
 
 router.get("/pieces/:pieceId", async (req, res) => {
@@ -121,7 +123,46 @@ router.get("/pieces/:pieceId", async (req, res) => {
     if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     if (!await requireMember(req, res, result.ensembleId)) return;
     const { piece } = result;
-    res.json({ id: piece.id, concertId: piece.concert_id, ensembleId: result.ensembleId, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, notes: piece.notes, pageCount: piece.page_count, annotationCount: 0, versionCount: 1, createdAt: piece.created_at });
+    res.json({ id: piece.id, concertId: piece.concert_id, ensembleId: result.ensembleId, title: piece.title, composer: piece.composer, arranger: piece.arranger, instrument: piece.instrument, notes: piece.notes, pageCount: piece.page_count, setOrder: piece.set_order, annotationCount: 0, versionCount: 1, createdAt: piece.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/pieces/:pieceId", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId)) return;
+    const { title, composer } = req.body ?? {}; if (typeof title !== "string" || !title.trim()) { res.status(400).json({ error: "A title is required" }); return; }
+    const { data, error } = await requestSupabase(req).from("pieces").update({ title: title.trim(), composer: typeof composer === "string" && composer.trim() ? composer.trim() : null }).eq("id", result.piece.id).select("id, concert_id, title, composer, arranger, instrument, notes, page_count, set_order, created_at").single();
+    if (error) throw error;
+    res.json({ id: data.id, concertId: data.concert_id, ensembleId: result.ensembleId, title: data.title, composer: data.composer, arranger: data.arranger, instrument: data.instrument, notes: data.notes, pageCount: data.page_count, setOrder: data.set_order, annotationCount: 0, versionCount: 1, createdAt: data.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/pieces/:pieceId/move", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId)) return;
+    const direction = req.body?.direction; if (direction !== "up" && direction !== "down") { res.status(400).json({ error: "direction must be up or down" }); return; }
+    const supabase = requestSupabase(req);
+    const { data: pieces, error } = await supabase.from("pieces").select("id, set_order").eq("concert_id", result.piece.concert_id).order("set_order"); if (error) throw error;
+    const index = (pieces ?? []).findIndex((piece) => piece.id === result.piece.id); const swapIndex = direction === "up" ? index - 1 : index + 1;
+    if (index < 0 || swapIndex < 0 || swapIndex >= (pieces ?? []).length) { res.status(204).end(); return; }
+    const current = pieces![index]; const other = pieces![swapIndex];
+    const temporary = -current.set_order;
+    for (const [id, set_order] of [[current.id, temporary], [other.id, current.set_order], [current.id, other.set_order]] as const) { const update = await supabase.from("pieces").update({ set_order }).eq("id", id); if (update.error) throw update.error; }
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/pieces/:pieceId", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId)) return;
+    const { data: files, error: filesError } = await requestSupabase(req).from("piece_files").select("storage_path").eq("piece_id", result.piece.id); if (filesError) throw filesError;
+    const paths = (files ?? []).map((file) => file.storage_path);
+    if (paths.length) { const { error } = await adminSupabase.storage.from(PDF_BUCKET).remove(paths); if (error) throw error; }
+    const { error } = await requestSupabase(req).from("pieces").delete().eq("id", result.piece.id); if (error) throw error;
+    res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -151,7 +192,7 @@ router.get("/pieces/:pieceId/files", async (req, res) => {
       pageCount: await getOrBackfillPageCount(requestSupabase(req), file),
       signedUrl: await createSignedFileUrl(req, file.storage_path),
     })));
-    res.json({ files: responseFiles, canUploadConductorScore: membership.role === "director", maxUploadBytes: MAX_PDF_BYTES });
+    res.json({ files: responseFiles, canUpload: !result.archived, canUploadConductorScore: !result.archived && membership.role === "director", maxUploadBytes: MAX_PDF_BYTES });
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -168,6 +209,7 @@ router.post("/pieces/:pieceId/files", async (req, res) => {
     if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     const membership = await getMembership(req, result.ensembleId);
     if (!membership) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (result.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
     if (fileKind === "conductor_score" && membership.role !== "director") {
       res.status(403).json({ error: "Director access required to upload a conductor score" });
       return;

@@ -20,6 +20,7 @@ export interface PieceDetail {
   /** @nullable */
   notes?: string | null;
   pageCount: number;
+  setOrder?: number;
   annotationCount?: number;
   versionCount?: number;
   createdAt: Date;

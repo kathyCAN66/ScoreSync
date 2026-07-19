@@ -51,10 +51,32 @@ export interface Ensemble {
   description: string;
   /** @nullable */
   coverColor?: string | null;
+  /** @nullable */
+  archivedAt?: string | null;
   memberCount: number;
   concertCount: number;
   createdAt: string;
 }
+
+export interface Concert {
+  id: string;
+  ensembleId: string;
+  title: string;
+  /** @nullable */
+  date: string | null;
+  /** @nullable */
+  venue?: string | null;
+  /** @nullable */
+  description?: string | null;
+  /** @nullable */
+  archivedAt?: string | null;
+  pieceCount: number;
+  createdAt: string;
+}
+
+export type ArchivedEnsemble = Ensemble & {
+  concerts: Concert[];
+};
 
 export type ActivityItemType = typeof ActivityItemType[keyof typeof ActivityItemType];
 
@@ -92,22 +114,9 @@ export interface GlobalStats {
 export interface Dashboard {
   user: User;
   ensembles: Ensemble[];
+  archivedEnsembles?: ArchivedEnsemble[];
   recentActivity: ActivityItem[];
   stats: GlobalStats;
-}
-
-export interface Concert {
-  id: string;
-  ensembleId: string;
-  title: string;
-  /** @nullable */
-  date: string | null;
-  /** @nullable */
-  venue?: string | null;
-  /** @nullable */
-  description?: string | null;
-  pieceCount: number;
-  createdAt: string;
 }
 
 export interface EnsembleDetail {
@@ -116,10 +125,13 @@ export interface EnsembleDetail {
   description: string;
   /** @nullable */
   coverColor?: string | null;
+  /** @nullable */
+  archivedAt?: string | null;
   memberCount: number;
   concertCount: number;
   createdAt: string;
   concerts: Concert[];
+  archivedConcerts?: Concert[];
 }
 
 export interface EnsembleStats {
@@ -168,6 +180,26 @@ export interface EnsembleInput {
   name: string;
   description?: string;
   coverColor?: string;
+}
+
+export interface EnsembleOrderInput {
+  ensembleIds: string[];
+}
+
+export type DisplayOrderInputItemType = typeof DisplayOrderInputItemType[keyof typeof DisplayOrderInputItemType];
+
+
+export const DisplayOrderInputItemType = {
+  ensemble: 'ensemble',
+  concert: 'concert',
+  piece: 'piece',
+} as const;
+
+export interface DisplayOrderInput {
+  itemType: DisplayOrderInputItemType;
+  /** @nullable */
+  parentId?: string | null;
+  itemIds: string[];
 }
 
 export interface JoinEnsembleInput {
@@ -359,6 +391,7 @@ export interface ConcertPiece {
   arranger?: string | null;
   /** @nullable */
   instrument?: string | null;
+  setOrder?: number;
   /**
      * @minimum 1
      * @nullable
@@ -380,6 +413,8 @@ export interface ConcertDetail {
   venue?: string | null;
   /** @nullable */
   description?: string | null;
+  /** @nullable */
+  archivedAt?: string | null;
   pieceCount: number;
   createdAt: string;
   pieces: ConcertPiece[];
@@ -444,6 +479,7 @@ export interface Piece {
   /** @nullable */
   instrument?: string | null;
   pageCount: number;
+  setOrder?: number;
   annotationCount?: number;
   versionCount?: number;
   createdAt: string;
@@ -463,6 +499,7 @@ export interface PieceDetail {
   /** @nullable */
   notes?: string | null;
   pageCount: number;
+  setOrder?: number;
   annotationCount?: number;
   versionCount?: number;
   createdAt: string;
@@ -502,6 +539,7 @@ export interface PieceFile {
 export interface PieceFilesResponse {
   files: PieceFile[];
   canUploadConductorScore: boolean;
+  canUpload: boolean;
   maxUploadBytes: number;
 }
 
@@ -530,6 +568,18 @@ export interface PieceInput {
   arranger?: string;
   instrument?: string;
   notes?: string;
+}
+
+export type PieceMoveInputDirection = typeof PieceMoveInputDirection[keyof typeof PieceMoveInputDirection];
+
+
+export const PieceMoveInputDirection = {
+  up: 'up',
+  down: 'down',
+} as const;
+
+export interface PieceMoveInput {
+  direction: PieceMoveInputDirection;
 }
 
 export type AnnotationType = typeof AnnotationType[keyof typeof AnnotationType];

@@ -16,6 +16,7 @@ export interface ConcertPiece {
   arranger?: string | null;
   /** @nullable */
   instrument?: string | null;
+  setOrder?: number;
   /**
      * @minimum 1
      * @nullable

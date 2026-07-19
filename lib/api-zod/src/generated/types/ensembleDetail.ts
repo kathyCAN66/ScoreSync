@@ -13,8 +13,11 @@ export interface EnsembleDetail {
   description: string;
   /** @nullable */
   coverColor?: string | null;
+  /** @nullable */
+  archivedAt?: Date | null;
   memberCount: number;
   concertCount: number;
   createdAt: Date;
   concerts: Concert[];
+  archivedConcerts?: Concert[];
 }

@@ -6,7 +6,7 @@ const router = Router();
 
 async function getConcertForMember(concertId: string, req: Parameters<typeof requestSupabase>[0]) {
   const { data, error } = await requestSupabase(req).from("concerts")
-    .select("id, ensemble_id, title, date, venue, description, created_at").eq("id", concertId).maybeSingle();
+    .select("id, ensemble_id, title, date, venue, description, archived_at, created_at").eq("id", concertId).maybeSingle();
   if (error) throw error;
   return data;
 }
@@ -38,12 +38,12 @@ router.get("/ensembles/:ensembleId/concerts", async (req, res) => {
   try {
     if (!await requireMember(req, res, req.params.ensembleId)) return;
     const supabase = requestSupabase(req);
-    const { data, error } = await supabase.from("concerts").select("id, ensemble_id, title, date, venue, description, created_at").eq("ensemble_id", req.params.ensembleId).order("date");
+    const { data, error } = await supabase.from("concerts").select("id, ensemble_id, title, date, venue, description, archived_at, created_at").eq("ensemble_id", req.params.ensembleId).is("archived_at", null).order("date");
     if (error) throw error;
     res.json(await Promise.all((data ?? []).map(async (concert) => {
       const { count, error: countError } = await supabase.from("pieces").select("id", { count: "exact", head: true }).eq("concert_id", concert.id);
       if (countError) throw countError;
-      return { id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, pieceCount: count ?? 0, createdAt: concert.created_at };
+      return { id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, archivedAt: concert.archived_at, pieceCount: count ?? 0, createdAt: concert.created_at };
     })));
   } catch (error) { sendDatabaseError(res, error); }
 });
@@ -56,13 +56,13 @@ router.post("/ensembles/:ensembleId/concerts", async (req, res) => {
     const { data, error } = await requestSupabase(req).from("concerts").insert({
       ensemble_id: req.params.ensembleId, title: parsed.data.title, date: parsed.data.date ?? null,
       venue: parsed.data.venue ?? null, description: parsed.data.description ?? null,
-    }).select("id, ensemble_id, title, date, venue, description, created_at").single();
+    }).select("id, ensemble_id, title, date, venue, description, archived_at, created_at").single();
     if (error) throw error;
     const { error: activityError } = await requestSupabase(req).from("activity_events").insert({
       ensemble_id: data.ensemble_id, concert_id: data.id, actor_id: req.user!.id, type: "concert_created", description: `Created ${data.title}`,
     });
     if (activityError) throw activityError;
-    res.status(201).json({ id: data.id, ensembleId: data.ensemble_id, title: data.title, date: data.date, venue: data.venue, description: data.description, pieceCount: 0, createdAt: data.created_at });
+    res.status(201).json({ id: data.id, ensembleId: data.ensemble_id, title: data.title, date: data.date, venue: data.venue, description: data.description, archivedAt: data.archived_at, pieceCount: 0, createdAt: data.created_at });
   } catch (error) { sendDatabaseError(res, error); }
 });
 
@@ -73,8 +73,13 @@ router.get("/concerts/:concertId", async (req, res) => {
     const membership = await getMembership(req, concert.ensemble_id);
     if (!membership) { res.status(404).json({ error: "Concert not found" }); return; }
     const supabase = requestSupabase(req);
-    const { data: pieces, error } = await supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, page_count, created_at").eq("concert_id", concert.id).order("created_at");
-    if (error) throw error;
+    const [{ data: pieces, error }, { data: orders, error: orderError }] = await Promise.all([
+      supabase.from("pieces").select("id, concert_id, title, composer, arranger, instrument, page_count, set_order, created_at").eq("concert_id", concert.id).order("set_order"),
+      supabase.from("user_display_orders").select("item_id, position").eq("user_id", req.user!.id).eq("item_type", "piece").eq("parent_id", concert.id),
+    ]);
+    if (error || orderError) throw error ?? orderError;
+    const displayPositions = new Map((orders ?? []).map((order) => [order.item_id, order.position]));
+    const displayPieces = [...(pieces ?? [])].sort((left, right) => (displayPositions.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (displayPositions.get(right.id) ?? Number.MAX_SAFE_INTEGER) || left.set_order - right.set_order);
     const pieceIds = (pieces ?? []).map((piece) => piece.id);
     const relevantFileKind = membership.role === "director" ? "conductor_score" : "musician_part";
     const { data: files, error: filesError } = pieceIds.length
@@ -94,8 +99,8 @@ router.get("/concerts/:concertId", async (req, res) => {
       if (!currentFileByPiece.has(file.piece_id)) currentFileByPiece.set(file.piece_id, file.page_count);
     }
     res.json({
-      id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, pieceCount: (pieces ?? []).length, createdAt: concert.created_at,
-      pieces: (pieces ?? []).map((piece) => {
+      id: concert.id, ensembleId: concert.ensemble_id, title: concert.title, date: concert.date, venue: concert.venue, description: concert.description, archivedAt: concert.archived_at, pieceCount: (pieces ?? []).length, createdAt: concert.created_at,
+      pieces: displayPieces.map((piece) => {
         const scoreUploaded = currentFileByPiece.has(piece.id);
         return {
           id: piece.id,
@@ -108,12 +113,28 @@ router.get("/concerts/:concertId", async (req, res) => {
           scoreUploaded,
           annotationCount: 0,
           versionCount: 1,
+          setOrder: piece.set_order,
           createdAt: piece.created_at,
         };
       }),
     });
   } catch (error) { sendDatabaseError(res, error); }
 });
+
+router.put("/concerts/:concertId", async (req, res) => {
+  try {
+    const concert = await getDirectorConcert(req.params.concertId, req, res); if (!concert) return;
+    const { title, date, venue, description } = req.body ?? {};
+    if (typeof title !== "string" || !title.trim()) { res.status(400).json({ error: "A title is required" }); return; }
+    const { data, error } = await requestSupabase(req).from("concerts").update({ title: title.trim(), date: date || null, venue: venue || null, description: description || null }).eq("id", concert.id).select("id, ensemble_id, title, date, venue, description, archived_at, created_at").single();
+    if (error) throw error;
+    const { count, error: countError } = await requestSupabase(req).from("pieces").select("id", { count: "exact", head: true }).eq("concert_id", data.id); if (countError) throw countError;
+    res.json({ id: data.id, ensembleId: data.ensemble_id, title: data.title, date: data.date, venue: data.venue, description: data.description, archivedAt: data.archived_at, pieceCount: count ?? 0, createdAt: data.created_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+router.post("/concerts/:concertId/archive", async (req, res) => { try { const c = await getDirectorConcert(req.params.concertId, req, res); if (!c) return; const { error } = await requestSupabase(req).from("concerts").update({ archived_at: new Date().toISOString() }).eq("id", c.id); if (error) throw error; res.status(204).end(); } catch (error) { sendDatabaseError(res, error); } });
+router.post("/concerts/:concertId/restore", async (req, res) => { try { const c = await getDirectorConcert(req.params.concertId, req, res); if (!c) return; const { error } = await requestSupabase(req).from("concerts").update({ archived_at: null }).eq("id", c.id); if (error) throw error; res.status(204).end(); } catch (error) { sendDatabaseError(res, error); } });
+router.delete("/concerts/:concertId", async (req, res) => { try { const c = await getDirectorConcert(req.params.concertId, req, res); if (!c) return; const { error } = await requestSupabase(req).from("concerts").delete().eq("id", c.id); if (error) throw error; res.status(204).end(); } catch (error) { sendDatabaseError(res, error); } });
 
 router.get("/concerts/:concertId/participants", async (req, res) => {
   try {

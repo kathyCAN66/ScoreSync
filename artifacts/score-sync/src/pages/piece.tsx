@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
-import { useCreatePieceFile, useDeletePieceFile, useGetPiece, useListPieceFiles } from '@workspace/api-client-react';
-import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle, Trash2 } from 'lucide-react';
+import { useCreatePieceFile, useDeletePieceFile, useGetPiece, useListPieceFiles, useUpdatePiece, useDeletePiece } from '@workspace/api-client-react';
+import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle, Trash2, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -33,11 +34,13 @@ export default function PieceViewer() {
   const { data: fileData, isLoading: filesLoading, isError: filesError, refetch } = useListPieceFiles(id!);
   const createFile = useCreatePieceFile();
   const deleteFile = useDeletePieceFile();
+  const updatePiece = useUpdatePiece(); const deletePiece = useDeletePiece();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filePendingDeletion, setFilePendingDeletion] = useState<typeof files[number] | null>(null);
   const [uploadKind, setUploadKind] = useState<FileKind>('musician_part');
   const [uploadState, setUploadState] = useState<{ label: string; progress: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false); const [deleteOpen, setDeleteOpen] = useState(false); const [title, setTitle] = useState(''); const [composer, setComposer] = useState('');
 
   const files = fileData?.files ?? [];
   const selectedFile = useMemo(
@@ -50,6 +53,7 @@ export default function PieceViewer() {
       setUploadKind('conductor_score');
     }
   }, [fileData?.canUploadConductorScore, selectedFile, uploadKind]);
+  useEffect(() => { if (piece) { setTitle(piece.title); setComposer(piece.composer || ''); } }, [piece]);
 
   async function uploadPdf(file: File) {
     if (!id || !user) return;
@@ -116,11 +120,10 @@ export default function PieceViewer() {
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="font-serif font-bold text-lg leading-tight text-foreground truncate">{piece.title}</h1>
-              <p className="text-xs font-medium text-muted-foreground truncate">{piece.composer || 'Score library'}</p>
+              {editing ? <div className="flex items-center gap-2"><Input className="h-8" value={title} onChange={e => setTitle(e.target.value)} /><Input className="h-8" value={composer} onChange={e => setComposer(e.target.value)} placeholder="Composer" /><Button size="sm" onClick={() => updatePiece.mutate({ pieceId: id!, data: { title, composer } }, { onSuccess: () => { setEditing(false); toast.success('Piece updated'); window.location.reload(); }, onError: e => toast.error(e.message || 'Unable to update piece') })}>Save</Button></div> : <><h1 className="font-serif font-bold text-lg leading-tight text-foreground truncate">{piece.title}</h1><p className="text-xs font-medium text-muted-foreground truncate">{piece.composer || 'Score library'}</p></>}
             </div>
           </div>
-          {selectedFile && <Badge variant="outline" className="font-mono text-xs shrink-0">v{selectedFile.versionNumber}</Badge>}
+          <div className="flex items-center gap-2">{fileData?.canUploadConductorScore && <><Button size="icon" variant="ghost" onClick={() => setEditing(value => !value)} aria-label="Edit piece"><Pencil className="w-4 h-4" /></Button><Button size="icon" variant="ghost" className="text-destructive" onClick={() => setDeleteOpen(true)} aria-label="Delete piece"><Trash2 className="w-4 h-4" /></Button></>}{selectedFile && <Badge variant="outline" className="font-mono text-xs shrink-0">v{selectedFile.versionNumber}</Badge>}</div>
         </header>
 
         <div className="flex-1 min-h-0 p-4 bg-muted/30">
@@ -129,7 +132,7 @@ export default function PieceViewer() {
           ) : selectedFile ? (
             <iframe title={selectedFile.originalFilename} src={selectedFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
           ) : (
-            <EmptyState title="No PDF available" detail={fileData?.canUploadConductorScore ? 'Upload a conductor score to begin.' : 'Upload your personal PDF part to begin.'} />
+            <EmptyState title="No PDF available" detail={fileData?.canUpload ? (fileData.canUploadConductorScore ? 'Upload a conductor score to begin.' : 'Upload your personal PDF part to begin.') : 'This archived score is read-only.'} />
           )}
         </div>
       </main>
@@ -142,7 +145,7 @@ export default function PieceViewer() {
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {files.map((file) => {
-            const canDelete = fileData?.canUploadConductorScore || (file.fileKind === 'musician_part' && file.uploaderId === user?.id);
+            const canDelete = fileData?.canUpload && (fileData.canUploadConductorScore || (file.fileKind === 'musician_part' && file.uploaderId === user?.id));
             return (
               <div key={file.id} className={`flex items-start gap-2 rounded-lg border p-3 transition-colors ${selectedFile?.id === file.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}>
                 <button onClick={() => setSelectedId(file.id)} className="flex min-w-0 flex-1 gap-2 text-left">
@@ -158,7 +161,7 @@ export default function PieceViewer() {
           {!filesLoading && files.length === 0 && <p className="text-sm text-center text-muted-foreground py-6">No files you can view yet.</p>}
         </div>
 
-        <div className="p-4 border-t space-y-3 bg-muted/20">
+        {fileData?.canUpload && <div className="p-4 border-t space-y-3 bg-muted/20">
           <label className="text-sm font-semibold block">Upload PDF</label>
           {fileData?.canUploadConductorScore && (
             <div className="flex gap-2">
@@ -180,7 +183,7 @@ export default function PieceViewer() {
           {uploadState && <Progress value={uploadState.progress} className="h-2" aria-label={uploadState.label} />}
           {uploadError && <p role="alert" className="text-xs text-destructive">{uploadError}</p>}
           <p className="text-[11px] text-muted-foreground">PDF only · up to {Math.floor((fileData?.maxUploadBytes ?? MAX_PDF_BYTES) / 1024 / 1024)} MB</p>
-        </div>
+        </div>}
       </aside>
 
       <AlertDialog open={Boolean(filePendingDeletion)} onOpenChange={(open) => { if (!open && !deleteFile.isPending) setFilePendingDeletion(null); }}>
@@ -199,6 +202,7 @@ export default function PieceViewer() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this piece?</AlertDialogTitle><AlertDialogDescription>This permanently deletes the piece, its file metadata, and its private PDF objects. This cannot be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={event => { event.preventDefault(); deletePiece.mutate({ pieceId: id! }, { onSuccess: () => { toast.success('Piece deleted'); setLocation(`/ensembles/${piece.ensembleId}/concerts/${piece.concertId}`); }, onError: e => toast.error(e.message || 'Unable to delete piece') }); }}>Delete piece</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </div>
   );
 }
