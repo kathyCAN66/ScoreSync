@@ -449,6 +449,38 @@ export const ListEnsembleRosterRecordsResponse = zod.array(ListEnsembleRosterRec
 
 
 /**
+ * @summary List the current musician's unresolved or rejected ensemble requests
+ */
+export const ListMyEnsembleRequestsResponseItem = zod.object({
+  "id": zod.string(),
+  "ensembleId": zod.string(),
+  "ensembleName": zod.string(),
+  "grade": zod.string(),
+  "mainInstrument": zod.string(),
+  "source": zod.enum(['imported', 'unlisted']),
+  "status": zod.enum(['pending', 'rejected']),
+  "createdAt": zod.coerce.date()
+})
+export const ListMyEnsembleRequestsResponse = zod.array(ListMyEnsembleRequestsResponseItem)
+
+
+/**
+ * @summary Approve all currently valid pending roster claims (Director only)
+ */
+export const ApproveAllPendingEnsembleRosterClaimsParams = zod.object({
+  "ensembleId": zod.coerce.string()
+})
+
+export const ApproveAllPendingEnsembleRosterClaimsResponse = zod.object({
+  "approvedCount": zod.number(),
+  "skipped": zod.array(zod.object({
+  "recordId": zod.string(),
+  "reason": zod.string()
+}))
+})
+
+
+/**
  * @summary Approve or reject a pending roster claim (Director only)
  */
 export const ReviewEnsembleRosterClaimParams = zod.object({

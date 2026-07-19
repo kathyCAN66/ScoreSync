@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'wouter';
-import { useGetEnsemble, useGetEnsembleStats, useListEnsembleMembers, useListEnsembleInstruments, useCreateEnsembleInstrument, useUpdateEnsembleInstrument, useDeleteEnsembleInstrument, useUpdateEnsembleMember, useUpdateMyEnsembleMembership, useRemoveEnsembleMember, useImportEnsembleRoster, useListEnsembleRosterRecords, useReviewEnsembleRosterClaim, useUpdateEnsemble, useArchiveEnsemble, useDeleteEnsemble, useListArchivedConcerts, useRestoreConcert, useUpdateDisplayOrder, getListArchivedConcertsQueryKey, getListEnsemblesQueryKey, getGetDashboardQueryKey, getGetEnsembleQueryKey, getListEnsembleMembersQueryKey, getListEnsembleInstrumentsQueryKey, getListEnsembleRosterRecordsQueryKey } from '@workspace/api-client-react';
+import { useGetEnsemble, useGetEnsembleStats, useListEnsembleMembers, useListEnsembleInstruments, useCreateEnsembleInstrument, useUpdateEnsembleInstrument, useDeleteEnsembleInstrument, useUpdateEnsembleMember, useUpdateMyEnsembleMembership, useRemoveEnsembleMember, useImportEnsembleRoster, useListEnsembleRosterRecords, useReviewEnsembleRosterClaim, useApproveAllPendingEnsembleRosterClaims, useUpdateEnsemble, useArchiveEnsemble, useDeleteEnsemble, useListArchivedConcerts, useRestoreConcert, useUpdateDisplayOrder, getListArchivedConcertsQueryKey, getListEnsemblesQueryKey, getGetDashboardQueryKey, getGetEnsembleQueryKey, getGetEnsembleStatsQueryKey, getListEnsembleMembersQueryKey, getListEnsembleInstrumentsQueryKey, getListEnsembleRosterRecordsQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -161,11 +161,17 @@ function RosterImportPanel({ ensembleId, instruments }: { ensembleId: string; in
   const queryClient = useQueryClient();
   const importRoster = useImportEnsembleRoster();
   const reviewClaim = useReviewEnsembleRosterClaim();
+  const approveAll = useApproveAllPendingEnsembleRosterClaims();
+  const [approveAllOpen, setApproveAllOpen] = useState(false);
   const { data: records } = useListEnsembleRosterRecords(ensembleId);
   const catalog = new Map(instruments.map((instrument) => [canonical(instrument.name), instrument.name]));
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: getListEnsembleRosterRecordsQueryKey(ensembleId) });
     queryClient.invalidateQueries({ queryKey: getListEnsembleMembersQueryKey(ensembleId) });
+    queryClient.invalidateQueries({ queryKey: getGetEnsembleStatsQueryKey(ensembleId) });
+    queryClient.invalidateQueries({ queryKey: getGetEnsembleQueryKey(ensembleId) });
+    queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getListEnsemblesQueryKey() });
   };
   const rowIssue = (row: CsvRosterRow, allRows = rows) => {
     if (row.parseError) return row.parseError;
@@ -219,13 +225,14 @@ function RosterImportPanel({ ensembleId, instruments }: { ensembleId: string; in
       <Button size="sm" className="mt-2" onClick={importRows} disabled={!readyRows.length || importRoster.isPending}>{importRoster.isPending ? 'Importing…' : `Import ${readyRows.length} valid row${readyRows.length === 1 ? '' : 's'}`}</Button>
     </div>}
     <div className="mt-4 border-t pt-3">
-      <div className="flex items-baseline justify-between gap-2"><p className="text-xs font-semibold">Roster status</p><span className="text-[11px] text-muted-foreground">{sortedRecords.length} record{sortedRecords.length === 1 ? '' : 's'}</span></div>
+      <div className="flex items-baseline justify-between gap-2"><p className="text-xs font-semibold">Roster status</p><div className="flex items-center gap-2"><span className="text-[11px] text-muted-foreground">{sortedRecords.length} record{sortedRecords.length === 1 ? '' : 's'}</span>{sortedRecords.some((record) => record.claimStatus === 'pending') && <Button size="sm" className="h-7 text-[10px]" onClick={() => setApproveAllOpen(true)} disabled={approveAll.isPending}>Approve all pending requests</Button>}</div></div>
       {sortedRecords.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">Import a CSV to start tracking roster status.</p> : <div className="mt-2 max-h-96 overflow-y-auto rounded border">
         <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-muted text-muted-foreground"><tr><th className="p-2 font-medium">Student</th><th className="p-2 font-medium">Roster details</th><th className="p-2 font-medium">Status / account</th></tr></thead><tbody>
           {sortedRecords.map((record) => { const status = rosterStatus(record); const actionable = record.claimStatus === 'pending'; return <tr key={record.id} className="border-t align-top"><td className="p-2 font-medium">{record.studentName}</td><td className="p-2">{record.grade}<br /><span className="text-muted-foreground">{record.mainInstrument}</span></td><td className="p-2"><Badge variant={status === 'Joined' ? 'secondary' : 'outline'} className="mb-1 text-[10px]">{status}</Badge>{record.memberName ? <p>Member: {record.memberName}</p> : record.claimantName ? <p>Account: {record.claimantName}</p> : <p className="text-muted-foreground">No linked account</p>}{actionable && <div className="mt-2 flex gap-1"><Button size="sm" className="h-6 px-2 text-[10px]" disabled={reviewClaim.isPending} onClick={() => review(record.id, true)}>Approve</Button><Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" disabled={reviewClaim.isPending} onClick={() => review(record.id, false)}>Reject</Button></div>}</td></tr>; })}
         </tbody></table>
       </div>}
     </div>
+    <AlertDialog open={approveAllOpen} onOpenChange={setApproveAllOpen}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Approve all pending requests?</AlertDialogTitle><AlertDialogDescription>Each request will be checked again before approval. Invalid or no-longer-pending requests will be skipped, and all other valid requests will still be approved.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={approveAll.isPending}>Cancel</AlertDialogCancel><AlertDialogAction disabled={approveAll.isPending} onClick={(event) => { event.preventDefault(); approveAll.mutate({ ensembleId }, { onSuccess: (result) => { setApproveAllOpen(false); refresh(); toast.success(`${result.approvedCount} request${result.approvedCount === 1 ? '' : 's'} approved.${result.skipped.length ? ` ${result.skipped.length} skipped because they were no longer valid.` : ''}`); }, onError: (error) => toast.error(error.message || 'Unable to approve pending requests') }); }}>{approveAll.isPending ? 'Approving…' : 'Approve requests'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>}</div>;
 }
 

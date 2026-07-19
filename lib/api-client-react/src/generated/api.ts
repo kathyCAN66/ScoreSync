@@ -23,6 +23,7 @@ import type {
   ActivityItem,
   Annotation,
   AnnotationInput,
+  BulkRosterClaimReviewResult,
   Concert,
   ConcertDetail,
   ConcertInput,
@@ -39,6 +40,7 @@ import type {
   EnsembleMember,
   EnsembleMemberUpdateInput,
   EnsembleOrderInput,
+  EnsembleRequest,
   EnsembleStats,
   ErrorResponse,
   HealthStatus,
@@ -1768,6 +1770,154 @@ export function useListEnsembleRosterRecords<TData = Awaited<ReturnType<typeof l
 
 
 
+
+export const getListMyEnsembleRequestsUrl = () => {
+
+
+
+
+  return `/api/ensemble-requests/mine`
+}
+
+/**
+ * @summary List the current musician's unresolved or rejected ensemble requests
+ */
+export const listMyEnsembleRequests = async ( options?: RequestInit): Promise<EnsembleRequest[]> => {
+
+  return customFetch<EnsembleRequest[]>(getListMyEnsembleRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMyEnsembleRequestsQueryKey = () => {
+    return [
+    `/api/ensemble-requests/mine`
+    ] as const;
+    }
+
+
+export const getListMyEnsembleRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listMyEnsembleRequests>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMyEnsembleRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyEnsembleRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyEnsembleRequests>>> = ({ signal }) => listMyEnsembleRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyEnsembleRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListMyEnsembleRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyEnsembleRequests>>>
+export type ListMyEnsembleRequestsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List the current musician's unresolved or rejected ensemble requests
+ */
+
+export function useListMyEnsembleRequests<TData = Awaited<ReturnType<typeof listMyEnsembleRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMyEnsembleRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListMyEnsembleRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveAllPendingEnsembleRosterClaimsUrl = (ensembleId: string,) => {
+
+
+
+
+  return `/api/ensembles/${ensembleId}/roster-records/approve-all`
+}
+
+/**
+ * @summary Approve all currently valid pending roster claims (Director only)
+ */
+export const approveAllPendingEnsembleRosterClaims = async (ensembleId: string, options?: RequestInit): Promise<BulkRosterClaimReviewResult> => {
+
+  return customFetch<BulkRosterClaimReviewResult>(getApproveAllPendingEnsembleRosterClaimsUrl(ensembleId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveAllPendingEnsembleRosterClaimsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveAllPendingEnsembleRosterClaims>>, TError,{ensembleId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveAllPendingEnsembleRosterClaims>>, TError,{ensembleId: string}, TContext> => {
+
+const mutationKey = ['approveAllPendingEnsembleRosterClaims'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveAllPendingEnsembleRosterClaims>>, {ensembleId: string}> = (props) => {
+          const {ensembleId} = props ?? {};
+
+          return  approveAllPendingEnsembleRosterClaims(ensembleId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveAllPendingEnsembleRosterClaimsMutationResult = NonNullable<Awaited<ReturnType<typeof approveAllPendingEnsembleRosterClaims>>>
+
+    export type ApproveAllPendingEnsembleRosterClaimsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Approve all currently valid pending roster claims (Director only)
+ */
+export const useApproveAllPendingEnsembleRosterClaims = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveAllPendingEnsembleRosterClaims>>, TError,{ensembleId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveAllPendingEnsembleRosterClaims>>,
+        TError,
+        {ensembleId: string},
+        TContext
+      > => {
+      return useMutation(getApproveAllPendingEnsembleRosterClaimsMutationOptions(options));
+    }
 
 export const getReviewEnsembleRosterClaimUrl = (ensembleId: string,
     recordId: string,) => {

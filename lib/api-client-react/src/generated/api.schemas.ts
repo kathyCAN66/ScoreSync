@@ -361,6 +361,43 @@ export interface RosterRecord {
   createdAt: string;
 }
 
+export type EnsembleRequestSource = typeof EnsembleRequestSource[keyof typeof EnsembleRequestSource];
+
+
+export const EnsembleRequestSource = {
+  imported: 'imported',
+  unlisted: 'unlisted',
+} as const;
+
+export type EnsembleRequestStatus = typeof EnsembleRequestStatus[keyof typeof EnsembleRequestStatus];
+
+
+export const EnsembleRequestStatus = {
+  pending: 'pending',
+  rejected: 'rejected',
+} as const;
+
+export interface EnsembleRequest {
+  id: string;
+  ensembleId: string;
+  ensembleName: string;
+  grade: string;
+  mainInstrument: string;
+  source: EnsembleRequestSource;
+  status: EnsembleRequestStatus;
+  createdAt: string;
+}
+
+export type BulkRosterClaimReviewResultSkippedItem = {
+  recordId: string;
+  reason: string;
+};
+
+export interface BulkRosterClaimReviewResult {
+  approvedCount: number;
+  skipped: BulkRosterClaimReviewResultSkippedItem[];
+}
+
 export type JoinEnsembleResultStatus = typeof JoinEnsembleResultStatus[keyof typeof JoinEnsembleResultStatus];
 
 

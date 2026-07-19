@@ -364,6 +364,19 @@ router.get("/ensembles/:ensembleId/roster-records", async (req, res) => {
   } catch (error) { sendDatabaseError(res, error); }
 });
 
+router.get("/ensemble-requests/mine", async (req, res) => {
+  try {
+    if (req.user!.role !== "musician") { res.status(403).json({ error: "Only musician accounts can view pending requests" }); return; }
+    const { data, error } = await requestSupabase(req).rpc("list_my_ensemble_requests");
+    if (error) throw error;
+    res.json(((data ?? []) as { id: string; ensemble_id: string; ensemble_name: string; grade: string; main_instrument: string; source: "imported" | "unlisted"; claim_status: "pending" | "rejected"; created_at: string }[]).map((request) => ({
+      id: request.id, ensembleId: request.ensemble_id, ensembleName: request.ensemble_name,
+      grade: request.grade, mainInstrument: request.main_instrument, source: request.source,
+      status: request.claim_status, createdAt: request.created_at,
+    })));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
 router.patch("/ensembles/:ensembleId/roster-records/:recordId/claim", async (req, res) => {
   try {
     if (!await requireDirector(req, res, req.params.ensembleId)) return;
@@ -373,6 +386,18 @@ router.patch("/ensembles/:ensembleId/roster-records/:recordId/claim", async (req
     if (error) throw error;
     if (data !== "approved" && data !== "rejected") { res.status(409).json({ error: "That roster claim is no longer pending." }); return; }
     res.json({ status: data });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/ensembles/:ensembleId/roster-records/approve-all", async (req, res) => {
+  try {
+    if (!await requireDirector(req, res, req.params.ensembleId)) return;
+    const { data, error } = await requestSupabase(req).rpc("approve_pending_ensemble_roster_claims", { target_ensemble_id: req.params.ensembleId });
+    if (error) throw error;
+    const results = (data ?? []) as { record_id: string; status: string }[];
+    const approvedCount = results.filter((result) => result.status === "approved").length;
+    const skipped = results.filter((result) => result.status !== "approved").map((result) => ({ recordId: result.record_id, reason: result.status }));
+    res.json({ approvedCount, skipped });
   } catch (error) { sendDatabaseError(res, error); }
 });
 

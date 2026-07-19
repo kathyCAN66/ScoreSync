@@ -360,6 +360,35 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/RosterRecord" }
+  /ensemble-requests/mine:
+    get:
+      operationId: listMyEnsembleRequests
+      tags: [ensembles]
+      summary: List the current musician's unresolved or rejected ensemble requests
+      responses:
+        "200":
+          description: The current musician's requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EnsembleRequest" }
+  /ensembles/{ensembleId}/roster-records/approve-all:
+    post:
+      operationId: approveAllPendingEnsembleRosterClaims
+      tags: [ensembles]
+      summary: Approve all currently valid pending roster claims (Director only)
+      parameters:
+        - name: ensembleId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Bulk approval results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkRosterClaimReviewResult" }
   /ensembles/{ensembleId}/roster-records/{recordId}/claim:
     patch:
       operationId: reviewEnsembleRosterClaim
@@ -1358,6 +1387,31 @@ components:
         memberId: { type: [string, "null"] }
         memberName: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
+    EnsembleRequest:
+      type: object
+      required: [id, ensembleId, ensembleName, grade, mainInstrument, source, status, createdAt]
+      properties:
+        id: { type: string }
+        ensembleId: { type: string }
+        ensembleName: { type: string }
+        grade: { type: string }
+        mainInstrument: { type: string }
+        source: { type: string, enum: [imported, unlisted] }
+        status: { type: string, enum: [pending, rejected] }
+        createdAt: { type: string, format: date-time }
+    BulkRosterClaimReviewResult:
+      type: object
+      required: [approvedCount, skipped]
+      properties:
+        approvedCount: { type: integer }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [recordId, reason]
+            properties:
+              recordId: { type: string }
+              reason: { type: string }
 
     JoinEnsembleResult:
       type: object

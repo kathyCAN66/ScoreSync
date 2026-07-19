@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useGetDashboard, useListArchivedEnsembles, useRestoreEnsemble, useUpdateDisplayOrder, getGetDashboardQueryKey, getListArchivedEnsemblesQueryKey } from '@workspace/api-client-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useGetDashboard, useListArchivedEnsembles, useListMyEnsembleRequests, useRestoreEnsemble, useUpdateDisplayOrder, getGetDashboardQueryKey, getListArchivedEnsemblesQueryKey, getListEnsemblesQueryKey, getListMyEnsembleRequestsQueryKey } from '@workspace/api-client-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Link } from 'wouter';
@@ -14,7 +14,19 @@ import { toast } from 'sonner';
 export default function Dashboard() {
   const { isDirector, user } = useAuth();
   const { data, isLoading } = useGetDashboard();
-  const [showArchive, setShowArchive] = useState(false); const [showMemberArchive, setShowMemberArchive] = useState(false); const [draggedId, setDraggedId] = useState<string | null>(null); const { data: archived = [] } = useListArchivedEnsembles({ query: { enabled: isDirector && showArchive, queryKey: getListArchivedEnsemblesQueryKey() } }); const restore = useRestoreEnsemble(); const updateOrder = useUpdateDisplayOrder(); const queryClient = useQueryClient();
+  const [showArchive, setShowArchive] = useState(false); const [showMemberArchive, setShowMemberArchive] = useState(false); const [draggedId, setDraggedId] = useState<string | null>(null); const [dismissedRequestIds, setDismissedRequestIds] = useState<string[]>(() => JSON.parse(localStorage.getItem('scoresync:dismissed-ensemble-requests') || '[]')); const { data: archived = [] } = useListArchivedEnsembles({ query: { enabled: isDirector && showArchive, queryKey: getListArchivedEnsemblesQueryKey() } }); const { data: requests = [] } = useListMyEnsembleRequests({ query: { enabled: !isDirector, refetchInterval: 10000, queryKey: getListMyEnsembleRequestsQueryKey() } }); const restore = useRestoreEnsemble(); const updateOrder = useUpdateDisplayOrder(); const queryClient = useQueryClient();
+  const visibleRequests = useMemo(() => requests.filter((request) => request.status === 'pending' || !dismissedRequestIds.includes(request.id)), [dismissedRequestIds, requests]);
+  useEffect(() => {
+    if (!isDirector) {
+      queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListEnsemblesQueryKey() });
+    }
+  }, [isDirector, queryClient, requests]);
+  const dismissRequest = (requestId: string) => setDismissedRequestIds((current) => {
+    const next = [...new Set([...current, requestId])];
+    localStorage.setItem('scoresync:dismissed-ensemble-requests', JSON.stringify(next));
+    return next;
+  });
   const dashboard = {
     ensembles: Array.isArray(data?.ensembles) ? data.ensembles : [],
     recentActivity: Array.isArray(data?.recentActivity) ? data.recentActivity : [],
@@ -79,6 +91,11 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
         <div className="lg:col-span-2 space-y-6">
+          {!isDirector && visibleRequests.length > 0 && <section className="rounded-xl border border-amber-300/50 bg-amber-50/50 p-5 dark:bg-amber-950/10">
+            <h2 className="text-2xl font-serif font-bold text-foreground">Pending ensemble requests</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Ensemble access, concerts, pieces, and PDFs remain unavailable until a director approves your request.</p>
+            <div className="mt-4 space-y-3">{visibleRequests.map((request) => request.status === 'rejected' ? <div key={request.id} className="rounded-lg border border-destructive/30 bg-background p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-destructive">Request rejected: {request.ensembleName}</p><p className="mt-1 text-sm text-muted-foreground">Your director did not approve this request. You can dismiss this message.</p></div><Button size="sm" variant="outline" onClick={() => dismissRequest(request.id)}>Dismiss</Button></div></div> : <div key={request.id} className="rounded-lg border bg-background p-4"><p className="font-semibold">{request.ensembleName}</p><p className="mt-1 text-sm text-muted-foreground">Grade {request.grade} · {request.mainInstrument} · {request.source === 'imported' ? 'Roster match' : 'Unlisted request'}</p><p className="mt-1 text-xs text-muted-foreground">Submitted {format(new Date(request.createdAt), 'MMM d, yyyy')}</p><p className="mt-3 text-sm font-medium text-amber-800 dark:text-amber-200">Awaiting director approval — access is not available yet.</p></div>)}</div>
+          </section>}
           <div className="flex items-center justify-between"><h2 className="text-2xl font-serif font-bold text-foreground mb-4">Your Ensembles</h2>{isDirector && <Button size="sm" variant="ghost" onClick={() => setShowArchive(value => !value)}>{showArchive ? 'Hide Archive' : 'Archive'}</Button>}</div>
           {dashboard.ensembles.length === 0 ? (
             <div className="text-center p-16 border border-dashed rounded-xl bg-muted/20 text-muted-foreground">
