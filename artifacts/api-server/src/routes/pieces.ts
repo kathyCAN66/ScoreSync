@@ -15,6 +15,7 @@ const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 5 * 60;
 
 type FileKind = "conductor_score" | "musician_part";
+type OfficialSourceKind = "official_conductor" | "official_part";
 
 function isFileKind(value: unknown): value is FileKind {
   return value === "conductor_score" || value === "musician_part";
@@ -29,6 +30,40 @@ function isExpectedStoragePath(pieceId: string, userId: string, kind: FileKind, 
   const escapedPiece = pieceId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const escapedUser = userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^pieces/${escapedPiece}/${kind}/${escapedUser}/[a-zA-Z0-9-]+\\.pdf$`, "i").test(value);
+}
+
+function isExpectedOfficialStoragePath(pieceId: string, userId: string, kind: OfficialSourceKind, value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const escapedPiece = pieceId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escapedUser = userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^pieces/${escapedPiece}/${kind}/${escapedUser}/[a-zA-Z0-9-]+\\.pdf$`, "i").test(value);
+}
+
+function isShortText(value: unknown, limit: number, required = false): boolean {
+  if (value === null && !required) return true;
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= limit;
+}
+
+async function assertUploadedPdf(supabase: ReturnType<typeof requestSupabase>, storagePath: string) {
+  const pathParts = storagePath.split("/");
+  const { data: storedObjects, error } = await supabase.storage.from(PDF_BUCKET).list(pathParts.slice(0, -1).join("/"), { search: pathParts.at(-1) });
+  if (error) throw error;
+  const stored = storedObjects?.find((object) => object.name === pathParts.at(-1));
+  const metadata = stored?.metadata as { mimetype?: string; size?: number | string } | undefined;
+  if (!stored || metadata?.mimetype !== "application/pdf" || Number(metadata.size) <= 0 || Number(metadata.size) > MAX_PDF_BYTES) {
+    throw new Error("Uploaded object must be a PDF no larger than 25 MB");
+  }
+  return readPdfPageCount(supabase, storagePath);
+}
+
+function toOfficialPart(file: Record<string, unknown>, signedUrl: string) {
+  return {
+    id: file.id, pieceId: file.piece_id, instrument: file.instrument, subtypeLabel: file.subtype_label,
+    partLabel: file.part_label, originalFilename: file.original_filename, uploadedAt: file.uploaded_at,
+    versionNumber: file.version_number, pageCount: file.page_count, signedUrl,
+  };
 }
 
 async function createSignedFileUrl(req: Parameters<typeof requestSupabase>[0], storagePath: string) {
@@ -289,6 +324,153 @@ router.delete("/pieces/:pieceId/files/:fileId", async (req, res) => {
     if (storageError) throw storageError;
     const { error: deleteError } = await supabase.from("piece_files").delete().eq("id", file.id);
     if (deleteError) throw deleteError;
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+/** Current official sources and assignment roster. These endpoints never expose
+ * a conductor score or another musician's part to a musician. */
+router.get("/pieces/:pieceId/official-parts", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    const membership = await getMembership(req, result.ensembleId);
+    if (!membership) { res.status(404).json({ error: "Piece not found" }); return; }
+    const supabase = requestSupabase(req);
+    const isDirector = membership.role === "director";
+    const { data: visibleParts, error } = await supabase.from("official_piece_parts")
+      .select("id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, uploaded_at, version_number, page_count")
+      .eq("piece_id", result.piece.id).order("instrument").order("part_label");
+    if (error) throw error;
+    const parts = await Promise.all((visibleParts ?? []).map(async (part) => toOfficialPart(part, await createSignedFileUrl(req, part.storage_path))));
+    let conductorScore: Record<string, unknown> | null = null;
+    if (isDirector) {
+      const { data: score, error: scoreError } = await supabase.from("official_conductor_scores")
+        .select("piece_id, original_filename, storage_path, uploaded_at, version_number, page_count").eq("piece_id", result.piece.id).maybeSingle();
+      if (scoreError) throw scoreError;
+      conductorScore = score ? { pieceId: score.piece_id, originalFilename: score.original_filename, uploadedAt: score.uploaded_at, versionNumber: score.version_number, pageCount: score.page_count, signedUrl: await createSignedFileUrl(req, score.storage_path) } : null;
+    }
+    // RLS limits a musician's result to their assignment. The explicit field
+    // makes that contract clear to the client without exposing any roster data.
+    res.json({ parts, myAssignedPart: isDirector ? null : (parts[0] ?? null), conductorScore, canManageOfficialParts: isDirector && !result.archived, maxUploadBytes: MAX_PDF_BYTES });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/pieces/:pieceId/official-conductor-score", async (req, res) => {
+  const { originalFilename, storagePath } = req.body ?? {};
+  if (!isSafeOriginalFilename(originalFilename)) { res.status(400).json({ error: "originalFilename is required" }); return; }
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId);
+    if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId) || result.archived) { if (result.archived) res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    if (!isExpectedOfficialStoragePath(result.piece.id, req.user!.id, "official_conductor", storagePath)) { res.status(400).json({ error: "Invalid storage path" }); return; }
+    const supabase = requestSupabase(req);
+    const pageCount = await assertUploadedPdf(supabase, storagePath);
+    const { data: current, error: currentError } = await supabase.from("official_conductor_scores").select("storage_path, version_number").eq("piece_id", result.piece.id).maybeSingle();
+    if (currentError) throw currentError;
+    const { data, error } = await supabase.from("official_conductor_scores").upsert({ piece_id: result.piece.id, uploader_id: req.user!.id, original_filename: originalFilename.trim(), storage_path: storagePath, page_count: pageCount, version_number: (current?.version_number ?? 0) + 1, uploaded_at: new Date().toISOString() }).select("piece_id, original_filename, storage_path, uploaded_at, version_number, page_count").single();
+    if (error) throw error;
+    if (current?.storage_path) await adminSupabase.storage.from(PDF_BUCKET).remove([current.storage_path]);
+    res.json({ pieceId: data.piece_id, originalFilename: data.original_filename, uploadedAt: data.uploaded_at, versionNumber: data.version_number, pageCount: data.page_count, signedUrl: await createSignedFileUrl(req, data.storage_path) });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/pieces/:pieceId/official-conductor-score", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId)) return;
+    const supabase = requestSupabase(req);
+    const { data: score, error } = await supabase.from("official_conductor_scores").select("storage_path").eq("piece_id", result.piece.id).maybeSingle(); if (error) throw error;
+    if (!score) { res.status(404).json({ error: "Conductor score not found" }); return; }
+    await adminSupabase.storage.from(PDF_BUCKET).remove([score.storage_path]);
+    const { error: deleteError } = await supabase.from("official_conductor_scores").delete().eq("piece_id", result.piece.id); if (deleteError) throw deleteError;
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/pieces/:pieceId/official-parts", async (req, res) => {
+  const { instrument, subtypeLabel, partLabel, originalFilename, storagePath } = req.body ?? {};
+  if (!isShortText(instrument, 120, true) || (subtypeLabel !== undefined && subtypeLabel !== null && !isShortText(subtypeLabel, 120)) || !isShortText(partLabel, 120, true) || !isSafeOriginalFilename(originalFilename)) { res.status(400).json({ error: "Instrument, part label, and original filename are required" }); return; }
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId) || result.archived) { if (result.archived) res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    if (!isExpectedOfficialStoragePath(result.piece.id, req.user!.id, "official_part", storagePath)) { res.status(400).json({ error: "Invalid storage path" }); return; }
+    const supabase = requestSupabase(req); const pageCount = await assertUploadedPdf(supabase, storagePath);
+    const { data, error } = await supabase.from("official_piece_parts").insert({ piece_id: result.piece.id, instrument: (instrument as string).trim(), subtype_label: subtypeLabel ? (subtypeLabel as string).trim() : null, part_label: (partLabel as string).trim(), uploader_id: req.user!.id, original_filename: originalFilename.trim(), storage_path: storagePath, page_count: pageCount }).select("id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, uploaded_at, version_number, page_count").single();
+    if (error) throw error;
+    res.status(201).json(toOfficialPart(data, await createSignedFileUrl(req, data.storage_path)));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/pieces/:pieceId/official-parts/:partId", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId) || result.archived) { if (result.archived) res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    const supabase = requestSupabase(req); const { data: current, error: currentError } = await supabase.from("official_piece_parts").select("id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, version_number").eq("id", req.params.partId).eq("piece_id", result.piece.id).maybeSingle(); if (currentError) throw currentError;
+    if (!current) { res.status(404).json({ error: "Official part not found" }); return; }
+    const body = req.body ?? {}; const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    for (const [key, limit] of [["instrument", 120], ["partLabel", 120], ["subtypeLabel", 120]] as const) if (body[key] !== undefined) { if ((body[key] === null && key === "subtypeLabel") || isShortText(body[key], limit, key !== "subtypeLabel")) update[key === "partLabel" ? "part_label" : key === "subtypeLabel" ? "subtype_label" : key] = body[key] === null ? null : body[key].trim(); else { res.status(400).json({ error: `Invalid ${key}` }); return; } }
+    let oldPath: string | null = null;
+    if (body.storagePath !== undefined || body.originalFilename !== undefined) {
+      if (!isSafeOriginalFilename(body.originalFilename) || !isExpectedOfficialStoragePath(result.piece.id, req.user!.id, "official_part", body.storagePath)) { res.status(400).json({ error: "A valid replacement filename and storage path are required" }); return; }
+      update.original_filename = body.originalFilename.trim(); update.storage_path = body.storagePath; update.page_count = await assertUploadedPdf(supabase, body.storagePath); update.version_number = current.version_number + 1; update.uploaded_at = new Date().toISOString(); update.uploader_id = req.user!.id; oldPath = current.storage_path;
+    }
+    const { data, error } = await supabase.from("official_piece_parts").update(update).eq("id", current.id).select("id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, uploaded_at, version_number, page_count").single(); if (error) throw error;
+    if (oldPath) await adminSupabase.storage.from(PDF_BUCKET).remove([oldPath]);
+    res.json(toOfficialPart(data, await createSignedFileUrl(req, data.storage_path)));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/pieces/:pieceId/official-parts/:partId", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId)) return;
+    const supabase = requestSupabase(req); const { data: part, error } = await supabase.from("official_piece_parts").select("id, storage_path").eq("id", req.params.partId).eq("piece_id", result.piece.id).maybeSingle(); if (error) throw error;
+    if (!part) { res.status(404).json({ error: "Official part not found" }); return; }
+    await adminSupabase.storage.from(PDF_BUCKET).remove([part.storage_path]);
+    const { error: deleteError } = await supabase.from("official_piece_parts").delete().eq("id", part.id); if (deleteError) throw deleteError;
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/pieces/:pieceId/official-part-assignments", async (req, res) => {
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId)) return;
+    const supabase = requestSupabase(req);
+    // These tables are siblings: each has an FK to ensemble_memberships, but
+    // concert_participants has no FK to official_part_assignments. Query their
+    // actual relationships separately and join by membership_id in the API.
+    const { data: participants, error: participantError } = await supabase.from("concert_participants")
+      .select("membership_id, ensemble_memberships!concert_participants_membership_id_fkey(main_instrument, role, profiles!ensemble_memberships_user_id_fkey(name))")
+      .eq("concert_id", result.piece.concert_id);
+    if (participantError) throw participantError;
+    const { data: assignments, error: assignmentError } = await supabase.from("official_part_assignments")
+      .select("membership_id, official_piece_parts!official_part_assignments_official_part_id_fkey(id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, uploaded_at, version_number, page_count)")
+      .eq("piece_id", result.piece.id);
+    if (assignmentError) throw assignmentError;
+    const assignmentByMembership = new Map((assignments ?? []).map((assignment: any) => [assignment.membership_id, assignment.official_piece_parts]));
+    const roster = await Promise.all((participants ?? []).filter((row: any) => row.ensemble_memberships?.role === "musician").map(async (row: any) => { const part = assignmentByMembership.get(row.membership_id); return { membershipId: row.membership_id, musicianName: row.ensemble_memberships.profiles?.name ?? "Musician", ensembleInstrument: row.ensemble_memberships.main_instrument, assignedOfficialPart: part ? toOfficialPart(part, await createSignedFileUrl(req, part.storage_path)) : null }; }));
+    res.json({ roster });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/pieces/:pieceId/official-part-assignments", async (req, res) => {
+  const { membershipId, officialPartId } = req.body ?? {}; if (typeof membershipId !== "string" || typeof officialPartId !== "string") { res.status(400).json({ error: "membershipId and officialPartId are required" }); return; }
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId) || result.archived) { if (result.archived) res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    const { error } = await requestSupabase(req).from("official_part_assignments").upsert({ piece_id: result.piece.id, membership_id: membershipId, official_part_id: officialPartId, assigned_by: req.user!.id, assigned_at: new Date().toISOString() }, { onConflict: "piece_id,membership_id" }); if (error) throw error;
+    res.status(200).json({ membershipId, officialPartId });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/pieces/:pieceId/official-part-assignments", async (req, res) => {
+  const { membershipId } = req.body ?? {}; if (typeof membershipId !== "string") { res.status(400).json({ error: "membershipId is required" }); return; }
+  try {
+    const result = await getAccessiblePiece(req, req.params.pieceId); if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
+    if (!await requireDirector(req, res, result.ensembleId)) return;
+    const { error } = await requestSupabase(req).from("official_part_assignments").delete().eq("piece_id", result.piece.id).eq("membership_id", membershipId); if (error) throw error;
     res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }
 });

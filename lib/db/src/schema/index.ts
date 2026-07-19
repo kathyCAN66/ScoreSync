@@ -79,6 +79,44 @@ export const pieces = pgTable("pieces", {
   ...timestamps,
 }, (table) => [index("pieces_concert_created_idx").on(table.concertId, table.createdAt)]);
 
+/** Current director-owned conductor source; legacy conductor files remain in pieceFiles. */
+export const officialConductorScores = pgTable("official_conductor_scores", {
+  pieceId: uuid("piece_id").primaryKey().references(() => pieces.id, { onDelete: "cascade" }),
+  uploaderId: uuid("uploader_id").notNull().references(() => profiles.id),
+  originalFilename: text("original_filename").notNull(),
+  storagePath: text("storage_path").notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  versionNumber: integer("version_number").notNull(),
+  pageCount: integer("page_count"),
+});
+
+/** A current official source PDF, kept distinct from a musician's personal upload. */
+export const officialPieceParts = pgTable("official_piece_parts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  pieceId: uuid("piece_id").notNull().references(() => pieces.id, { onDelete: "cascade" }),
+  instrument: text("instrument").notNull(),
+  subtypeLabel: text("subtype_label"),
+  partLabel: text("part_label").notNull(),
+  uploaderId: uuid("uploader_id").notNull().references(() => profiles.id),
+  originalFilename: text("original_filename").notNull(),
+  storagePath: text("storage_path").notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  versionNumber: integer("version_number").notNull(),
+  pageCount: integer("page_count"),
+  ...timestamps,
+}, (table) => [index("official_piece_parts_piece_idx").on(table.pieceId, table.instrument, table.partLabel)]);
+
+export const officialPartAssignments = pgTable("official_part_assignments", {
+  pieceId: uuid("piece_id").notNull().references(() => pieces.id, { onDelete: "cascade" }),
+  membershipId: uuid("membership_id").notNull().references(() => ensembleMemberships.id, { onDelete: "cascade" }),
+  officialPartId: uuid("official_part_id").notNull().references(() => officialPieceParts.id, { onDelete: "cascade" }),
+  assignedBy: uuid("assigned_by").notNull().references(() => profiles.id),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("official_part_assignments_piece_membership_key").on(table.pieceId, table.membershipId),
+  index("official_part_assignments_part_idx").on(table.officialPartId),
+]);
+
 export const activityEvents = pgTable("activity_events", {
   id: uuid("id").defaultRandom().primaryKey(),
   ensembleId: uuid("ensemble_id").notNull().references(() => ensembles.id, { onDelete: "cascade" }),

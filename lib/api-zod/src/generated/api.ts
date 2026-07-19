@@ -1062,6 +1062,259 @@ export const DeletePieceFileResponse = zod.void()
 
 
 /**
+ * @summary Create or replace the one director-only conductor score
+ */
+export const ReplaceOfficialConductorScoreParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const replaceOfficialConductorScoreBodyOriginalFilenameMax = 255;
+
+
+
+export const ReplaceOfficialConductorScoreBody = zod.object({
+  "originalFilename": zod.string().min(1).max(replaceOfficialConductorScoreBodyOriginalFilenameMax),
+  "storagePath": zod.string()
+})
+
+
+
+
+
+export const ReplaceOfficialConductorScoreResponse = zod.object({
+  "pieceId": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+})
+
+
+/**
+ * @summary Delete the current director-only conductor score
+ */
+export const DeleteOfficialConductorScoreParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const DeleteOfficialConductorScoreResponse = zod.void()
+
+
+/**
+ * @summary List official parts for directors, or the caller's assigned part for musicians
+ */
+export const ListOfficialPartsParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+
+
+
+
+
+
+
+
+export const ListOfficialPartsResponse = zod.object({
+  "parts": zod.array(zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "subtypeLabel": zod.string().nullish(),
+  "partLabel": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+})),
+  "myAssignedPart": zod.union([zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "subtypeLabel": zod.string().nullish(),
+  "partLabel": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+}),zod.null()]),
+  "conductorScore": zod.union([zod.object({
+  "pieceId": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+}),zod.null()]).optional(),
+  "canManageOfficialParts": zod.boolean(),
+  "maxUploadBytes": zod.number()
+})
+
+
+/**
+ * @summary Register a director-uploaded official instrument part
+ */
+export const CreateOfficialPartParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const createOfficialPartBodyOneOriginalFilenameMax = 255;
+
+export const createOfficialPartBodyTwoInstrumentMax = 120;
+
+export const createOfficialPartBodyTwoSubtypeLabelMax = 120;
+
+export const createOfficialPartBodyTwoPartLabelMax = 120;
+
+
+
+export const CreateOfficialPartBody = zod.object({
+  "originalFilename": zod.string().min(1).max(createOfficialPartBodyOneOriginalFilenameMax),
+  "storagePath": zod.string()
+}).and(zod.object({
+  "instrument": zod.string().min(1).max(createOfficialPartBodyTwoInstrumentMax),
+  "subtypeLabel": zod.string().max(createOfficialPartBodyTwoSubtypeLabelMax).nullish(),
+  "partLabel": zod.string().min(1).max(createOfficialPartBodyTwoPartLabelMax)
+}))
+
+
+
+
+
+export const CreateOfficialPartResponse = zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "subtypeLabel": zod.string().nullish(),
+  "partLabel": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+})
+
+
+/**
+ * @summary Edit labels or replace an official part source
+ */
+export const UpdateOfficialPartParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "partId": zod.coerce.string()
+})
+
+export const updateOfficialPartBodyInstrumentMax = 120;
+
+export const updateOfficialPartBodySubtypeLabelMax = 120;
+
+export const updateOfficialPartBodyPartLabelMax = 120;
+
+export const updateOfficialPartBodyOriginalFilenameMax = 255;
+
+
+
+export const UpdateOfficialPartBody = zod.object({
+  "instrument": zod.string().min(1).max(updateOfficialPartBodyInstrumentMax).optional(),
+  "subtypeLabel": zod.string().max(updateOfficialPartBodySubtypeLabelMax).nullish(),
+  "partLabel": zod.string().min(1).max(updateOfficialPartBodyPartLabelMax).optional(),
+  "originalFilename": zod.string().min(1).max(updateOfficialPartBodyOriginalFilenameMax).optional(),
+  "storagePath": zod.string().optional()
+})
+
+
+
+
+
+export const UpdateOfficialPartResponse = zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "subtypeLabel": zod.string().nullish(),
+  "partLabel": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+})
+
+
+/**
+ * @summary Delete an official part and unassign its musicians
+ */
+export const DeleteOfficialPartParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "partId": zod.coerce.string()
+})
+
+export const DeleteOfficialPartResponse = zod.void()
+
+
+/**
+ * @summary Get the director-only participant assignment roster
+ */
+export const GetOfficialPartAssignmentRosterParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+
+
+
+
+export const GetOfficialPartAssignmentRosterResponse = zod.object({
+  "roster": zod.array(zod.object({
+  "membershipId": zod.string(),
+  "musicianName": zod.string(),
+  "ensembleInstrument": zod.string().nullable(),
+  "assignedOfficialPart": zod.union([zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "subtypeLabel": zod.string().nullish(),
+  "partLabel": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+}),zod.null()])
+}))
+})
+
+
+/**
+ * @summary Assign one official part to an eligible concert participant
+ */
+export const AssignOfficialPartParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const AssignOfficialPartBody = zod.object({
+  "membershipId": zod.string(),
+  "officialPartId": zod.string()
+})
+
+export const AssignOfficialPartResponse = zod.unknown()
+
+
+/**
+ * @summary Remove a musician's official part assignment
+ */
+export const UnassignOfficialPartParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const UnassignOfficialPartBody = zod.object({
+  "membershipId": zod.string()
+})
+
+export const UnassignOfficialPartResponse = zod.void()
+
+
+/**
  * @summary Recent activity feed for a piece
  */
 export const GetPieceActivityParams = zod.object({

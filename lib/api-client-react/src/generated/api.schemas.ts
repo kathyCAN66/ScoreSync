@@ -598,6 +598,113 @@ export interface PieceFileInput {
   storagePath: string;
 }
 
+export interface OfficialSourceUploadInput {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  originalFilename: string;
+  storagePath: string;
+}
+
+export interface OfficialConductorScore {
+  pieceId: string;
+  originalFilename: string;
+  uploadedAt: string;
+  /** @minimum 1 */
+  versionNumber: number;
+  /** @minimum 1 */
+  pageCount: number;
+  signedUrl: string;
+}
+
+export interface OfficialPart {
+  id: string;
+  pieceId: string;
+  instrument: string;
+  /** @nullable */
+  subtypeLabel?: string | null;
+  partLabel: string;
+  originalFilename: string;
+  uploadedAt: string;
+  /** @minimum 1 */
+  versionNumber: number;
+  /** @minimum 1 */
+  pageCount: number;
+  signedUrl: string;
+}
+
+export interface OfficialPartsResponse {
+  parts: OfficialPart[];
+  myAssignedPart: OfficialPart | null;
+  conductorScore?: OfficialConductorScore | null;
+  canManageOfficialParts: boolean;
+  maxUploadBytes: number;
+}
+
+export type OfficialPartCreateInput = OfficialSourceUploadInput & ({
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  instrument: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  subtypeLabel?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  partLabel: string;
+});
+
+export interface OfficialPartUpdateInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  instrument?: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  subtypeLabel?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  partLabel?: string;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  originalFilename?: string;
+  storagePath?: string;
+}
+
+export interface OfficialPartAssignmentInput {
+  membershipId: string;
+  officialPartId: string;
+}
+
+export interface OfficialPartUnassignInput {
+  membershipId: string;
+}
+
+export type OfficialPartAssignmentRosterRosterItem = {
+  membershipId: string;
+  musicianName: string;
+  /** @nullable */
+  ensembleInstrument: string | null;
+  assignedOfficialPart: OfficialPart | null;
+};
+
+export interface OfficialPartAssignmentRoster {
+  roster: OfficialPartAssignmentRosterRosterItem[];
+}
+
 export interface PieceInput {
   /** @minLength 1 */
   title: string;

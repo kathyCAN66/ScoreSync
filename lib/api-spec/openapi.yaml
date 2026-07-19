@@ -918,6 +918,73 @@ paths:
         "204":
           description: PDF deleted
 
+  /pieces/{pieceId}/official-conductor-score:
+    put:
+      operationId: replaceOfficialConductorScore
+      tags: [pieces]
+      summary: Create or replace the one director-only conductor score
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialSourceUploadInput" } } } }
+      responses: { "200": { description: Current conductor score, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialConductorScore" } } } } }
+    delete:
+      operationId: deleteOfficialConductorScore
+      tags: [pieces]
+      summary: Delete the current director-only conductor score
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Deleted } }
+
+  /pieces/{pieceId}/official-parts:
+    get:
+      operationId: listOfficialParts
+      tags: [pieces]
+      summary: List official parts for directors, or the caller's assigned part for musicians
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Visible official parts, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartsResponse" } } } } }
+    post:
+      operationId: createOfficialPart
+      tags: [pieces]
+      summary: Register a director-uploaded official instrument part
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartCreateInput" } } } }
+      responses: { "201": { description: Created official part, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPart" } } } } }
+
+  /pieces/{pieceId}/official-parts/{partId}:
+    put:
+      operationId: updateOfficialPart
+      tags: [pieces]
+      summary: Edit labels or replace an official part source
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }, { name: partId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartUpdateInput" } } } }
+      responses: { "200": { description: Updated official part, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPart" } } } } }
+    delete:
+      operationId: deleteOfficialPart
+      tags: [pieces]
+      summary: Delete an official part and unassign its musicians
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }, { name: partId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Deleted } }
+
+  /pieces/{pieceId}/official-part-assignments:
+    get:
+      operationId: getOfficialPartAssignmentRoster
+      tags: [pieces]
+      summary: Get the director-only participant assignment roster
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Assignment roster, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartAssignmentRoster" } } } } }
+    put:
+      operationId: assignOfficialPart
+      tags: [pieces]
+      summary: Assign one official part to an eligible concert participant
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartAssignmentInput" } } } }
+      responses: { "200": { description: Assignment saved } }
+    delete:
+      operationId: unassignOfficialPart
+      tags: [pieces]
+      summary: Remove a musician's official part assignment
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartUnassignInput" } } } }
+      responses: { "204": { description: Unassigned } }
+
   /pieces/{pieceId}/activity:
     get:
       operationId: getPieceActivity
@@ -1690,6 +1757,96 @@ components:
           maxLength: 255
         storagePath:
           type: string
+
+    OfficialSourceUploadInput:
+      type: object
+      required: [originalFilename, storagePath]
+      properties:
+        originalFilename: { type: string, minLength: 1, maxLength: 255 }
+        storagePath: { type: string }
+
+    OfficialConductorScore:
+      type: object
+      required: [pieceId, originalFilename, uploadedAt, versionNumber, pageCount, signedUrl]
+      properties:
+        pieceId: { type: string }
+        originalFilename: { type: string }
+        uploadedAt: { type: string, format: date-time }
+        versionNumber: { type: integer, minimum: 1 }
+        pageCount: { type: integer, minimum: 1 }
+        signedUrl: { type: string }
+
+    OfficialPart:
+      type: object
+      required: [id, pieceId, instrument, partLabel, originalFilename, uploadedAt, versionNumber, pageCount, signedUrl]
+      properties:
+        id: { type: string }
+        pieceId: { type: string }
+        instrument: { type: string }
+        subtypeLabel: { type: [string, "null"] }
+        partLabel: { type: string }
+        originalFilename: { type: string }
+        uploadedAt: { type: string, format: date-time }
+        versionNumber: { type: integer, minimum: 1 }
+        pageCount: { type: integer, minimum: 1 }
+        signedUrl: { type: string }
+
+    OfficialPartsResponse:
+      type: object
+      required: [parts, myAssignedPart, canManageOfficialParts, maxUploadBytes]
+      properties:
+        parts: { type: array, items: { $ref: "#/components/schemas/OfficialPart" } }
+        myAssignedPart: { anyOf: [{ $ref: "#/components/schemas/OfficialPart" }, { type: "null" }] }
+        conductorScore: { anyOf: [{ $ref: "#/components/schemas/OfficialConductorScore" }, { type: "null" }] }
+        canManageOfficialParts: { type: boolean }
+        maxUploadBytes: { type: integer }
+
+    OfficialPartCreateInput:
+      allOf:
+        - $ref: "#/components/schemas/OfficialSourceUploadInput"
+        - type: object
+          required: [instrument, partLabel]
+          properties:
+            instrument: { type: string, minLength: 1, maxLength: 120 }
+            subtypeLabel: { type: [string, "null"], maxLength: 120 }
+            partLabel: { type: string, minLength: 1, maxLength: 120 }
+
+    OfficialPartUpdateInput:
+      type: object
+      properties:
+        instrument: { type: string, minLength: 1, maxLength: 120 }
+        subtypeLabel: { type: [string, "null"], maxLength: 120 }
+        partLabel: { type: string, minLength: 1, maxLength: 120 }
+        originalFilename: { type: string, minLength: 1, maxLength: 255 }
+        storagePath: { type: string }
+
+    OfficialPartAssignmentInput:
+      type: object
+      required: [membershipId, officialPartId]
+      properties:
+        membershipId: { type: string }
+        officialPartId: { type: string }
+
+    OfficialPartUnassignInput:
+      type: object
+      required: [membershipId]
+      properties:
+        membershipId: { type: string }
+
+    OfficialPartAssignmentRoster:
+      type: object
+      required: [roster]
+      properties:
+        roster:
+          type: array
+          items:
+            type: object
+            required: [membershipId, musicianName, ensembleInstrument, assignedOfficialPart]
+            properties:
+              membershipId: { type: string }
+              musicianName: { type: string }
+              ensembleInstrument: { type: [string, "null"] }
+              assignedOfficialPart: { anyOf: [{ $ref: "#/components/schemas/OfficialPart" }, { type: "null" }] }
 
     PieceInput:
       type: object

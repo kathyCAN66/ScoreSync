@@ -50,6 +50,15 @@ import type {
   JoinEnsemblePreview,
   JoinEnsembleResult,
   MyEnsembleMembershipUpdateInput,
+  OfficialConductorScore,
+  OfficialPart,
+  OfficialPartAssignmentInput,
+  OfficialPartAssignmentRoster,
+  OfficialPartCreateInput,
+  OfficialPartUnassignInput,
+  OfficialPartUpdateInput,
+  OfficialPartsResponse,
+  OfficialSourceUploadInput,
   Piece,
   PieceDetail,
   PieceFile,
@@ -4008,6 +4017,666 @@ export const useDeletePieceFile = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeletePieceFileMutationOptions(options));
+    }
+
+export const getReplaceOfficialConductorScoreUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-conductor-score`
+}
+
+/**
+ * @summary Create or replace the one director-only conductor score
+ */
+export const replaceOfficialConductorScore = async (pieceId: string,
+    officialSourceUploadInput: OfficialSourceUploadInput, options?: RequestInit): Promise<OfficialConductorScore> => {
+
+  return customFetch<OfficialConductorScore>(getReplaceOfficialConductorScoreUrl(pieceId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(officialSourceUploadInput)
+  }
+);}
+
+
+
+
+
+export const getReplaceOfficialConductorScoreMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialSourceUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialSourceUploadInput>}, TContext> => {
+
+const mutationKey = ['replaceOfficialConductorScore'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, {pieceId: string;data: BodyType<OfficialSourceUploadInput>}> = (props) => {
+          const {pieceId,data} = props ?? {};
+
+          return  replaceOfficialConductorScore(pieceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceOfficialConductorScoreMutationResult = NonNullable<Awaited<ReturnType<typeof replaceOfficialConductorScore>>>
+    export type ReplaceOfficialConductorScoreMutationBody = BodyType<OfficialSourceUploadInput>
+    export type ReplaceOfficialConductorScoreMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Create or replace the one director-only conductor score
+ */
+export const useReplaceOfficialConductorScore = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceOfficialConductorScore>>, TError,{pieceId: string;data: BodyType<OfficialSourceUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof replaceOfficialConductorScore>>,
+        TError,
+        {pieceId: string;data: BodyType<OfficialSourceUploadInput>},
+        TContext
+      > => {
+      return useMutation(getReplaceOfficialConductorScoreMutationOptions(options));
+    }
+
+export const getDeleteOfficialConductorScoreUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-conductor-score`
+}
+
+/**
+ * @summary Delete the current director-only conductor score
+ */
+export const deleteOfficialConductorScore = async (pieceId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteOfficialConductorScoreUrl(pieceId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteOfficialConductorScoreMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialConductorScore>>, TError,{pieceId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialConductorScore>>, TError,{pieceId: string}, TContext> => {
+
+const mutationKey = ['deleteOfficialConductorScore'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteOfficialConductorScore>>, {pieceId: string}> = (props) => {
+          const {pieceId} = props ?? {};
+
+          return  deleteOfficialConductorScore(pieceId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteOfficialConductorScoreMutationResult = NonNullable<Awaited<ReturnType<typeof deleteOfficialConductorScore>>>
+
+    export type DeleteOfficialConductorScoreMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete the current director-only conductor score
+ */
+export const useDeleteOfficialConductorScore = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialConductorScore>>, TError,{pieceId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteOfficialConductorScore>>,
+        TError,
+        {pieceId: string},
+        TContext
+      > => {
+      return useMutation(getDeleteOfficialConductorScoreMutationOptions(options));
+    }
+
+export const getListOfficialPartsUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-parts`
+}
+
+/**
+ * @summary List official parts for directors, or the caller's assigned part for musicians
+ */
+export const listOfficialParts = async (pieceId: string, options?: RequestInit): Promise<OfficialPartsResponse> => {
+
+  return customFetch<OfficialPartsResponse>(getListOfficialPartsUrl(pieceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOfficialPartsQueryKey = (pieceId: string,) => {
+    return [
+    `/api/pieces/${pieceId}/official-parts`
+    ] as const;
+    }
+
+
+export const getListOfficialPartsQueryOptions = <TData = Awaited<ReturnType<typeof listOfficialParts>>, TError = ErrorType<unknown>>(pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOfficialParts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOfficialPartsQueryKey(pieceId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOfficialParts>>> = ({ signal }) => listOfficialParts(pieceId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pieceId !== null && pieceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOfficialParts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListOfficialPartsQueryResult = NonNullable<Awaited<ReturnType<typeof listOfficialParts>>>
+export type ListOfficialPartsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List official parts for directors, or the caller's assigned part for musicians
+ */
+
+export function useListOfficialParts<TData = Awaited<ReturnType<typeof listOfficialParts>>, TError = ErrorType<unknown>>(
+ pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOfficialParts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListOfficialPartsQueryOptions(pieceId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateOfficialPartUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-parts`
+}
+
+/**
+ * @summary Register a director-uploaded official instrument part
+ */
+export const createOfficialPart = async (pieceId: string,
+    officialPartCreateInput: OfficialPartCreateInput, options?: RequestInit): Promise<OfficialPart> => {
+
+  return customFetch<OfficialPart>(getCreateOfficialPartUrl(pieceId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(officialPartCreateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateOfficialPartMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartCreateInput>}, TContext> => {
+
+const mutationKey = ['createOfficialPart'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOfficialPart>>, {pieceId: string;data: BodyType<OfficialPartCreateInput>}> = (props) => {
+          const {pieceId,data} = props ?? {};
+
+          return  createOfficialPart(pieceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOfficialPartMutationResult = NonNullable<Awaited<ReturnType<typeof createOfficialPart>>>
+    export type CreateOfficialPartMutationBody = BodyType<OfficialPartCreateInput>
+    export type CreateOfficialPartMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Register a director-uploaded official instrument part
+ */
+export const useCreateOfficialPart = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createOfficialPart>>,
+        TError,
+        {pieceId: string;data: BodyType<OfficialPartCreateInput>},
+        TContext
+      > => {
+      return useMutation(getCreateOfficialPartMutationOptions(options));
+    }
+
+export const getUpdateOfficialPartUrl = (pieceId: string,
+    partId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-parts/${partId}`
+}
+
+/**
+ * @summary Edit labels or replace an official part source
+ */
+export const updateOfficialPart = async (pieceId: string,
+    partId: string,
+    officialPartUpdateInput: OfficialPartUpdateInput, options?: RequestInit): Promise<OfficialPart> => {
+
+  return customFetch<OfficialPart>(getUpdateOfficialPartUrl(pieceId,partId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(officialPartUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateOfficialPartMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateOfficialPart>>, TError,{pieceId: string;partId: string;data: BodyType<OfficialPartUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateOfficialPart>>, TError,{pieceId: string;partId: string;data: BodyType<OfficialPartUpdateInput>}, TContext> => {
+
+const mutationKey = ['updateOfficialPart'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateOfficialPart>>, {pieceId: string;partId: string;data: BodyType<OfficialPartUpdateInput>}> = (props) => {
+          const {pieceId,partId,data} = props ?? {};
+
+          return  updateOfficialPart(pieceId,partId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateOfficialPartMutationResult = NonNullable<Awaited<ReturnType<typeof updateOfficialPart>>>
+    export type UpdateOfficialPartMutationBody = BodyType<OfficialPartUpdateInput>
+    export type UpdateOfficialPartMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Edit labels or replace an official part source
+ */
+export const useUpdateOfficialPart = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateOfficialPart>>, TError,{pieceId: string;partId: string;data: BodyType<OfficialPartUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateOfficialPart>>,
+        TError,
+        {pieceId: string;partId: string;data: BodyType<OfficialPartUpdateInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateOfficialPartMutationOptions(options));
+    }
+
+export const getDeleteOfficialPartUrl = (pieceId: string,
+    partId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-parts/${partId}`
+}
+
+/**
+ * @summary Delete an official part and unassign its musicians
+ */
+export const deleteOfficialPart = async (pieceId: string,
+    partId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteOfficialPartUrl(pieceId,partId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteOfficialPartMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialPart>>, TError,{pieceId: string;partId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialPart>>, TError,{pieceId: string;partId: string}, TContext> => {
+
+const mutationKey = ['deleteOfficialPart'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteOfficialPart>>, {pieceId: string;partId: string}> = (props) => {
+          const {pieceId,partId} = props ?? {};
+
+          return  deleteOfficialPart(pieceId,partId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteOfficialPartMutationResult = NonNullable<Awaited<ReturnType<typeof deleteOfficialPart>>>
+
+    export type DeleteOfficialPartMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an official part and unassign its musicians
+ */
+export const useDeleteOfficialPart = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteOfficialPart>>, TError,{pieceId: string;partId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteOfficialPart>>,
+        TError,
+        {pieceId: string;partId: string},
+        TContext
+      > => {
+      return useMutation(getDeleteOfficialPartMutationOptions(options));
+    }
+
+export const getGetOfficialPartAssignmentRosterUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-part-assignments`
+}
+
+/**
+ * @summary Get the director-only participant assignment roster
+ */
+export const getOfficialPartAssignmentRoster = async (pieceId: string, options?: RequestInit): Promise<OfficialPartAssignmentRoster> => {
+
+  return customFetch<OfficialPartAssignmentRoster>(getGetOfficialPartAssignmentRosterUrl(pieceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOfficialPartAssignmentRosterQueryKey = (pieceId: string,) => {
+    return [
+    `/api/pieces/${pieceId}/official-part-assignments`
+    ] as const;
+    }
+
+
+export const getGetOfficialPartAssignmentRosterQueryOptions = <TData = Awaited<ReturnType<typeof getOfficialPartAssignmentRoster>>, TError = ErrorType<unknown>>(pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOfficialPartAssignmentRoster>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOfficialPartAssignmentRosterQueryKey(pieceId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOfficialPartAssignmentRoster>>> = ({ signal }) => getOfficialPartAssignmentRoster(pieceId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pieceId !== null && pieceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOfficialPartAssignmentRoster>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOfficialPartAssignmentRosterQueryResult = NonNullable<Awaited<ReturnType<typeof getOfficialPartAssignmentRoster>>>
+export type GetOfficialPartAssignmentRosterQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the director-only participant assignment roster
+ */
+
+export function useGetOfficialPartAssignmentRoster<TData = Awaited<ReturnType<typeof getOfficialPartAssignmentRoster>>, TError = ErrorType<unknown>>(
+ pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOfficialPartAssignmentRoster>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOfficialPartAssignmentRosterQueryOptions(pieceId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAssignOfficialPartUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-part-assignments`
+}
+
+/**
+ * @summary Assign one official part to an eligible concert participant
+ */
+export const assignOfficialPart = async (pieceId: string,
+    officialPartAssignmentInput: OfficialPartAssignmentInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getAssignOfficialPartUrl(pieceId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(officialPartAssignmentInput)
+  }
+);}
+
+
+
+
+
+export const getAssignOfficialPartMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assignOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartAssignmentInput>}, TContext> => {
+
+const mutationKey = ['assignOfficialPart'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assignOfficialPart>>, {pieceId: string;data: BodyType<OfficialPartAssignmentInput>}> = (props) => {
+          const {pieceId,data} = props ?? {};
+
+          return  assignOfficialPart(pieceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssignOfficialPartMutationResult = NonNullable<Awaited<ReturnType<typeof assignOfficialPart>>>
+    export type AssignOfficialPartMutationBody = BodyType<OfficialPartAssignmentInput>
+    export type AssignOfficialPartMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Assign one official part to an eligible concert participant
+ */
+export const useAssignOfficialPart = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof assignOfficialPart>>,
+        TError,
+        {pieceId: string;data: BodyType<OfficialPartAssignmentInput>},
+        TContext
+      > => {
+      return useMutation(getAssignOfficialPartMutationOptions(options));
+    }
+
+export const getUnassignOfficialPartUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/official-part-assignments`
+}
+
+/**
+ * @summary Remove a musician's official part assignment
+ */
+export const unassignOfficialPart = async (pieceId: string,
+    officialPartUnassignInput: OfficialPartUnassignInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getUnassignOfficialPartUrl(pieceId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(officialPartUnassignInput)
+  }
+);}
+
+
+
+
+
+export const getUnassignOfficialPartMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unassignOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartUnassignInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unassignOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartUnassignInput>}, TContext> => {
+
+const mutationKey = ['unassignOfficialPart'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unassignOfficialPart>>, {pieceId: string;data: BodyType<OfficialPartUnassignInput>}> = (props) => {
+          const {pieceId,data} = props ?? {};
+
+          return  unassignOfficialPart(pieceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnassignOfficialPartMutationResult = NonNullable<Awaited<ReturnType<typeof unassignOfficialPart>>>
+    export type UnassignOfficialPartMutationBody = BodyType<OfficialPartUnassignInput>
+    export type UnassignOfficialPartMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Remove a musician's official part assignment
+ */
+export const useUnassignOfficialPart = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unassignOfficialPart>>, TError,{pieceId: string;data: BodyType<OfficialPartUnassignInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof unassignOfficialPart>>,
+        TError,
+        {pieceId: string;data: BodyType<OfficialPartUnassignInput>},
+        TContext
+      > => {
+      return useMutation(getUnassignOfficialPartMutationOptions(options));
     }
 
 export const getGetPieceActivityUrl = (pieceId: string,) => {

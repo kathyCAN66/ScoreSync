@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
-import { useCreatePieceFile, useDeletePieceFile, useGetPiece, useListPieceFiles, useUpdatePiece, useDeletePiece } from '@workspace/api-client-react';
-import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle, Trash2, Pencil } from 'lucide-react';
+import { useAssignOfficialPart, useCreateOfficialPart, useCreatePieceFile, useDeletePieceFile, useGetOfficialPartAssignmentRoster, useGetPiece, useListOfficialParts, useListPieceFiles, useReplaceOfficialConductorScore, useUnassignOfficialPart, useUpdatePiece, useDeletePiece } from '@workspace/api-client-react';
+import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle, Trash2, Pencil, RefreshCw, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,8 @@ import {
 const PDF_BUCKET = 'piece-pdfs';
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
-type FileKind = 'conductor_score' | 'musician_part';
+type FileKind = 'conductor_score' | 'musician_part' | 'official_part' | 'official_conductor';
+type ActiveViewer = { kind: 'official-part'; id: string } | { kind: 'conductor' } | { kind: 'roster' } | { kind: 'personal'; id: string } | null;
 
 export default function PieceViewer() {
   const { id } = useParams<{ id: string }>();
@@ -32,21 +33,39 @@ export default function PieceViewer() {
   const { user } = useAuth();
   const { data: piece, isLoading: pieceLoading } = useGetPiece(id!);
   const { data: fileData, isLoading: filesLoading, isError: filesError, refetch } = useListPieceFiles(id!);
+  const { data: officialData, refetch: refetchOfficial } = useListOfficialParts(id!);
+  const { data: assignmentData, refetch: refetchAssignments } = useGetOfficialPartAssignmentRoster(id!, { query: { enabled: Boolean(officialData?.canManageOfficialParts) } as any });
   const createFile = useCreatePieceFile();
+  const createOfficialPart = useCreateOfficialPart();
+  const replaceOfficialConductor = useReplaceOfficialConductorScore();
+  const assignOfficialPart = useAssignOfficialPart();
+  const unassignOfficialPart = useUnassignOfficialPart();
   const deleteFile = useDeletePieceFile();
   const updatePiece = useUpdatePiece(); const deletePiece = useDeletePiece();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeViewer, setActiveViewer] = useState<ActiveViewer>(null);
   const [filePendingDeletion, setFilePendingDeletion] = useState<typeof files[number] | null>(null);
   const [uploadKind, setUploadKind] = useState<FileKind>('musician_part');
   const [uploadState, setUploadState] = useState<{ label: string; progress: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false); const [deleteOpen, setDeleteOpen] = useState(false); const [title, setTitle] = useState(''); const [composer, setComposer] = useState('');
+  const [officialInstrument, setOfficialInstrument] = useState(''); const [officialSubtype, setOfficialSubtype] = useState(''); const [officialLabel, setOfficialLabel] = useState('');
 
   const files = fileData?.files ?? [];
   const selectedFile = useMemo(
     () => files.find((file) => file.id === selectedId) ?? files[0] ?? null,
     [files, selectedId],
   );
+  const displayedOfficialPart = officialData?.myAssignedPart ?? null;
+  const isDirector = Boolean(officialData?.canManageOfficialParts);
+  const activeOfficialPart = useMemo(() => {
+    if (activeViewer?.kind === 'official-part') return officialData?.parts.find(part => part.id === activeViewer.id) ?? null;
+    return null;
+  }, [activeViewer, officialData?.parts]);
+  const activePersonalFile = activeViewer?.kind === 'personal' ? files.find(file => file.id === activeViewer.id) ?? null : null;
+  const viewerFile = isDirector
+    ? (activeViewer?.kind === 'conductor' ? officialData?.conductorScore ?? null : activeOfficialPart ?? activePersonalFile ?? null)
+    : (activePersonalFile ?? displayedOfficialPart);
 
   useEffect(() => {
     if (fileData?.canUploadConductorScore && uploadKind !== 'conductor_score' && !selectedFile) {
@@ -54,6 +73,21 @@ export default function PieceViewer() {
     }
   }, [fileData?.canUploadConductorScore, selectedFile, uploadKind]);
   useEffect(() => { if (piece) { setTitle(piece.title); setComposer(piece.composer || ''); } }, [piece]);
+  useEffect(() => {
+    if (!officialData || activeViewer) return;
+    if (officialData.canManageOfficialParts) {
+      if (officialData.conductorScore) setActiveViewer({ kind: 'conductor' });
+      else if (officialData.parts[0]) setActiveViewer({ kind: 'official-part', id: officialData.parts[0].id });
+      else setActiveViewer({ kind: 'roster' });
+    } else if (officialData.myAssignedPart) setActiveViewer({ kind: 'official-part', id: officialData.myAssignedPart.id });
+  }, [officialData, activeViewer]);
+
+  async function refreshSignedUrls() {
+    try {
+      await Promise.all([refetchOfficial(), isDirector ? refetchAssignments() : Promise.resolve()]);
+      toast.success('Refreshed private viewer link.');
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to refresh the private viewer link.'); }
+  }
 
   async function uploadPdf(file: File) {
     if (!id || !user) return;
@@ -69,7 +103,8 @@ export default function PieceViewer() {
 
     setUploadError(null);
     setUploadState({ label: 'Uploading securely…', progress: 45 });
-    const storagePath = `pieces/${id}/${uploadKind}/${user.id}/${crypto.randomUUID()}.pdf`;
+    const storageKind = uploadKind === 'official_part' ? 'official_part' : uploadKind === 'official_conductor' ? 'official_conductor' : uploadKind;
+    const storagePath = `pieces/${id}/${storageKind}/${user.id}/${crypto.randomUUID()}.pdf`;
     const { error: storageError } = await supabase.storage.from(PDF_BUCKET).upload(storagePath, file, {
       contentType: 'application/pdf',
       upsert: false,
@@ -82,13 +117,18 @@ export default function PieceViewer() {
 
     try {
       setUploadState({ label: 'Creating version record…', progress: 85 });
-      await createFile.mutateAsync({
-        pieceId: id,
-        data: { fileKind: uploadKind, originalFilename: file.name, storagePath },
-      });
+      if (uploadKind === 'official_part') {
+        if (!officialInstrument.trim() || !officialLabel.trim()) throw new Error('Instrument and part label are required for an official part.');
+        await createOfficialPart.mutateAsync({ pieceId: id, data: { instrument: officialInstrument.trim(), subtypeLabel: officialSubtype.trim() || null, partLabel: officialLabel.trim(), originalFilename: file.name, storagePath } });
+        setOfficialInstrument(''); setOfficialSubtype(''); setOfficialLabel('');
+      } else if (uploadKind === 'official_conductor') {
+        await replaceOfficialConductor.mutateAsync({ pieceId: id, data: { originalFilename: file.name, storagePath } });
+      } else {
+        await createFile.mutateAsync({ pieceId: id, data: { fileKind: uploadKind, originalFilename: file.name, storagePath } });
+      }
       setUploadState({ label: 'Upload complete', progress: 100 });
-      await refetch();
-      toast.success(`${uploadKind === 'conductor_score' ? 'Conductor score' : 'Personal part'} uploaded.`);
+      await Promise.all([refetch(), refetchOfficial()]);
+      toast.success(uploadKind === 'official_part' ? 'Official part uploaded.' : uploadKind === 'official_conductor' ? 'Official conductor score updated.' : `${uploadKind === 'conductor_score' ? 'Conductor score' : 'Personal part'} uploaded.`);
       window.setTimeout(() => setUploadState(null), 700);
     } catch (error) {
       setUploadState(null);
@@ -123,32 +163,37 @@ export default function PieceViewer() {
               {editing ? <div className="flex items-center gap-2"><Input className="h-8" value={title} onChange={e => setTitle(e.target.value)} /><Input className="h-8" value={composer} onChange={e => setComposer(e.target.value)} placeholder="Composer" /><Button size="sm" onClick={() => updatePiece.mutate({ pieceId: id!, data: { title, composer } }, { onSuccess: () => { setEditing(false); toast.success('Piece updated'); window.location.reload(); }, onError: e => toast.error(e.message || 'Unable to update piece') })}>Save</Button></div> : <><h1 className="font-serif font-bold text-lg leading-tight text-foreground truncate">{piece.title}</h1><p className="text-xs font-medium text-muted-foreground truncate">{piece.composer || 'Score library'}</p></>}
             </div>
           </div>
-          <div className="flex items-center gap-2">{fileData?.canUploadConductorScore && <><Button size="icon" variant="ghost" onClick={() => setEditing(value => !value)} aria-label="Edit piece"><Pencil className="w-4 h-4" /></Button><Button size="icon" variant="ghost" className="text-destructive" onClick={() => setDeleteOpen(true)} aria-label="Delete piece"><Trash2 className="w-4 h-4" /></Button></>}{selectedFile && <Badge variant="outline" className="font-mono text-xs shrink-0">v{selectedFile.versionNumber}</Badge>}</div>
+          <div className="flex items-center gap-2">{fileData?.canUploadConductorScore && <><Button size="icon" variant="ghost" onClick={() => setEditing(value => !value)} aria-label="Edit piece"><Pencil className="w-4 h-4" /></Button><Button size="icon" variant="ghost" className="text-destructive" onClick={() => setDeleteOpen(true)} aria-label="Delete piece"><Trash2 className="w-4 h-4" /></Button></>}<Button size="sm" variant="outline" onClick={() => void refreshSignedUrls()}><RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh viewer</Button>{viewerFile && <Badge variant="outline" className="font-mono text-xs shrink-0">v{viewerFile.versionNumber}</Badge>}</div>
         </header>
 
         <div className="flex-1 min-h-0 p-4 bg-muted/30">
           {filesLoading ? <Skeleton className="w-full h-full" /> : filesError ? (
             <EmptyState title="Couldn’t load files" detail="Refresh the page and try again." />
-          ) : selectedFile ? (
-            <iframe title={selectedFile.originalFilename} src={selectedFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
+          ) : isDirector && activeViewer?.kind === 'roster' ? (
+            <AssignmentRosterPanel roster={assignmentData?.roster ?? []} />
+          ) : viewerFile ? (
+            <iframe title={viewerFile.originalFilename} src={viewerFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
           ) : (
-            <EmptyState title="No PDF available" detail={fileData?.canUpload ? (fileData.canUploadConductorScore ? 'Upload a conductor score to begin.' : 'Upload your personal PDF part to begin.') : 'This archived score is read-only.'} />
+            <EmptyState title={isDirector ? 'No official source selected' : 'No assigned official part'} detail={isDirector ? 'Upload a conductor score or official part, then select it from the official library.' : 'Your director has not assigned an official part for this piece yet.'} />
           )}
         </div>
       </main>
 
       <aside className="w-80 lg:w-96 border-l border-black/10 bg-card flex flex-col shrink-0">
         <div className="p-5 border-b">
-          <h2 className="font-semibold">PDF files</h2>
+          <h2 className="font-semibold">Score library</h2>
           <p className="text-xs text-muted-foreground mt-1">Private files expire from this viewer after 5 minutes; refresh to request a new link.</p>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {!isDirector && displayedOfficialPart && <button type="button" onClick={() => setActiveViewer({ kind: 'official-part', id: displayedOfficialPart.id })} className="w-full rounded-lg border border-primary bg-primary/5 p-3 text-left"><p className="text-xs font-semibold uppercase tracking-wide text-primary">My assigned part</p><p className="mt-1 text-sm font-medium">{displayedOfficialPart.instrument}{displayedOfficialPart.subtypeLabel ? ` · ${displayedOfficialPart.subtypeLabel}` : ''} · {displayedOfficialPart.partLabel}</p><p className="text-xs text-muted-foreground">v{displayedOfficialPart.versionNumber} · {formatPageCount(displayedOfficialPart.pageCount)}</p></button>}
+          {isDirector && officialData && <OfficialLibrary directorData={officialData} roster={assignmentData?.roster ?? []} activeViewer={activeViewer} onView={setActiveViewer} onAssign={async (membershipId, officialPartId) => { if (officialPartId) await assignOfficialPart.mutateAsync({ pieceId: id!, data: { membershipId, officialPartId } }); else await unassignOfficialPart.mutateAsync({ pieceId: id!, data: { membershipId } }); await Promise.all([refetchAssignments(), refetchOfficial()]); toast.success(officialPartId ? 'Official part assignment saved.' : 'Official part assignment removed.'); }} />}
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground pt-2">Personal uploads</p>
           {files.map((file) => {
             const canDelete = fileData?.canUpload && (fileData.canUploadConductorScore || (file.fileKind === 'musician_part' && file.uploaderId === user?.id));
             return (
               <div key={file.id} className={`flex items-start gap-2 rounded-lg border p-3 transition-colors ${selectedFile?.id === file.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}>
-                <button onClick={() => setSelectedId(file.id)} className="flex min-w-0 flex-1 gap-2 text-left">
+                <button onClick={() => { setSelectedId(file.id); setActiveViewer({ kind: 'personal', id: file.id }); }} className="flex min-w-0 flex-1 gap-2 text-left">
                   <FileText className="w-4 h-4 mt-0.5 text-primary shrink-0" /><div className="min-w-0">
                     <p className="text-sm font-medium truncate">{file.originalFilename}</p>
                     <p className="text-xs text-muted-foreground mt-1">{file.fileKind === 'conductor_score' ? 'Conductor score' : 'Personal part'} · v{file.versionNumber} · {formatPageCount(file.pageCount)}</p>
@@ -161,14 +206,16 @@ export default function PieceViewer() {
           {!filesLoading && files.length === 0 && <p className="text-sm text-center text-muted-foreground py-6">No files you can view yet.</p>}
         </div>
 
-        {fileData?.canUpload && <div className="p-4 border-t space-y-3 bg-muted/20">
+        {(fileData?.canUpload || officialData?.canManageOfficialParts) && <div className="p-4 border-t space-y-3 bg-muted/20">
           <label className="text-sm font-semibold block">Upload PDF</label>
-          {fileData?.canUploadConductorScore && (
+          {officialData?.canManageOfficialParts && (
             <div className="flex gap-2">
-              <Button type="button" size="sm" variant={uploadKind === 'conductor_score' ? 'default' : 'outline'} onClick={() => setUploadKind('conductor_score')}>Conductor score</Button>
+              <Button type="button" size="sm" variant={uploadKind === 'official_conductor' ? 'default' : 'outline'} onClick={() => setUploadKind('official_conductor')}>Conductor score</Button>
+              <Button type="button" size="sm" variant={uploadKind === 'official_part' ? 'default' : 'outline'} onClick={() => setUploadKind('official_part')}>Official part</Button>
               <Button type="button" size="sm" variant={uploadKind === 'musician_part' ? 'default' : 'outline'} onClick={() => setUploadKind('musician_part')}>My part</Button>
             </div>
           )}
+          {uploadKind === 'official_part' && <div className="grid grid-cols-3 gap-2"><Input value={officialInstrument} onChange={event => setOfficialInstrument(event.target.value)} placeholder="Instrument" /><Input value={officialSubtype} onChange={event => setOfficialSubtype(event.target.value)} placeholder="Subtype" /><Input value={officialLabel} onChange={event => setOfficialLabel(event.target.value)} placeholder="Part label" /></div>}
           {!fileData?.canUploadConductorScore && <p className="text-xs text-muted-foreground">Your upload is visible only to you and ensemble directors.</p>}
           <label className="block">
             <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={Boolean(uploadState)} onChange={(event) => {
@@ -177,7 +224,7 @@ export default function PieceViewer() {
               if (file) void uploadPdf(file);
             }} />
             <Button type="button" className="w-full" disabled={Boolean(uploadState)} asChild>
-              <span>{uploadState ? <LoaderCircle className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}{uploadState ? uploadState.label : `Upload ${uploadKind === 'conductor_score' ? 'conductor score' : 'my part'}`}</span>
+              <span>{uploadState ? <LoaderCircle className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}{uploadState ? uploadState.label : `Upload ${uploadKind === 'official_conductor' ? 'conductor score' : uploadKind === 'official_part' ? 'official part' : uploadKind === 'conductor_score' ? 'conductor score' : 'my part'}`}</span>
             </Button>
           </label>
           {uploadState && <Progress value={uploadState.progress} className="h-2" aria-label={uploadState.label} />}
@@ -209,6 +256,31 @@ export default function PieceViewer() {
 
 function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="h-full flex items-center justify-center"><div className="text-center p-12 max-w-md bg-background border rounded-xl shadow-sm"><FileWarning className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" /><h3 className="font-bold text-lg mb-2">{title}</h3><p className="text-sm text-muted-foreground">{detail}</p></div></div>;
+}
+
+function OfficialLibrary({ directorData, roster, activeViewer, onView, onAssign }: { directorData: any; roster: any[]; activeViewer: ActiveViewer; onView: (view: ActiveViewer) => void; onAssign: (membershipId: string, officialPartId: string) => Promise<void> }) {
+  return <section className="space-y-3 rounded-lg border p-3">
+    <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Official library</p><p className="text-xs text-muted-foreground">Director-only sources and participant assignments.</p></div>
+    <div className="space-y-1">
+      {directorData.conductorScore && <button type="button" onClick={() => onView({ kind: 'conductor' })} className={`w-full rounded border px-2 py-2 text-left text-sm ${activeViewer?.kind === 'conductor' ? 'border-primary bg-primary/5' : 'hover:bg-muted'}`}><span className="font-medium">Conductor score</span><span className="block truncate text-xs text-muted-foreground">{directorData.conductorScore.originalFilename} · v{directorData.conductorScore.versionNumber}</span></button>}
+      {directorData.parts.map((part: any) => <button key={part.id} type="button" onClick={() => onView({ kind: 'official-part', id: part.id })} className={`w-full rounded border px-2 py-2 text-left text-sm ${activeViewer?.kind === 'official-part' && activeViewer.id === part.id ? 'border-primary bg-primary/5' : 'hover:bg-muted'}`}><span className="font-medium">{part.instrument}{part.subtypeLabel ? ` / ${part.subtypeLabel}` : ''} / {part.partLabel}</span><span className="block truncate text-xs text-muted-foreground">{part.originalFilename} · v{part.versionNumber}</span></button>)}
+      {!directorData.conductorScore && directorData.parts.length === 0 && <p className="text-sm text-muted-foreground">No official sources yet.</p>}
+    </div>
+    <div className="border-t pt-3 space-y-2"><Button type="button" size="sm" variant={activeViewer?.kind === 'roster' ? 'default' : 'outline'} className="w-full" onClick={() => onView({ kind: 'roster' })}><Users className="mr-1 h-4 w-4" /> Assignment roster</Button>{activeViewer?.kind === 'roster' && <DirectorAssignmentControls roster={roster} parts={directorData.parts} onAssign={onAssign} />}</div>
+  </section>;
+}
+
+function DirectorAssignmentControls({ roster, parts, onAssign }: { roster: any[]; parts: any[]; onAssign: (membershipId: string, officialPartId: string) => Promise<void> }) {
+  return <div className="max-h-96 space-y-3 overflow-y-auto pr-1">{roster.length === 0 ? <p className="text-sm text-muted-foreground">No eligible musicians are participating in this concert.</p> : roster.map((entry: any) => {
+    const normalizedInstrument = (entry.ensembleInstrument || '').trim().toLocaleLowerCase();
+    const matches = parts.filter((part: any) => normalizedInstrument && part.instrument.trim().toLocaleLowerCase() === normalizedInstrument);
+    const overrides = parts.filter((part: any) => !matches.some((match: any) => match.id === part.id));
+    return <label key={entry.membershipId} className="block rounded border p-2 text-sm"><span className="block font-medium">{entry.musicianName}</span><span className="block text-xs text-muted-foreground mb-1">{entry.ensembleInstrument || 'Instrument not set'} · {entry.assignedOfficialPart ? `${entry.assignedOfficialPart.instrument} / ${entry.assignedOfficialPart.partLabel}` : 'Unassigned'}</span><select className="h-8 w-full rounded border bg-background px-2 text-xs" value={entry.assignedOfficialPart?.id ?? ''} onChange={event => void onAssign(entry.membershipId, event.target.value)}><option value="">Unassigned</option>{matches.length > 0 && <optgroup label="Matching instrument">{matches.map((part: any) => <option key={part.id} value={part.id}>{part.instrument}{part.subtypeLabel ? ` / ${part.subtypeLabel}` : ''} / {part.partLabel}</option>)}</optgroup>}{overrides.length > 0 && <optgroup label={matches.length ? 'Override: other official parts' : 'Official parts'}>{overrides.map((part: any) => <option key={part.id} value={part.id}>{part.instrument}{part.subtypeLabel ? ` / ${part.subtypeLabel}` : ''} / {part.partLabel}</option>)}</optgroup>}</select></label>;
+  })}</div>;
+}
+
+function AssignmentRosterPanel({ roster }: { roster: any[] }) {
+  return <div className="h-full overflow-y-auto rounded-md border bg-background p-6"><div className="mb-5 flex items-center gap-2"><Users className="h-5 w-5 text-primary" /><div><h2 className="font-serif text-xl font-bold">Official part assignment roster</h2><p className="text-sm text-muted-foreground">Choose or change assignments in the library panel.</p></div></div>{roster.length === 0 ? <p className="rounded border border-dashed p-5 text-sm text-muted-foreground">No participating musicians yet.</p> : <div className="divide-y rounded border">{roster.map((entry: any) => <div key={entry.membershipId} className="p-3"><p className="font-medium">{entry.musicianName}</p><p className="text-sm text-muted-foreground">{entry.ensembleInstrument || 'Instrument not set'} · {entry.assignedOfficialPart ? `${entry.assignedOfficialPart.instrument}${entry.assignedOfficialPart.subtypeLabel ? ` / ${entry.assignedOfficialPart.subtypeLabel}` : ''} / ${entry.assignedOfficialPart.partLabel}` : 'Unassigned'}</p></div>)}</div>}</div>;
 }
 
 function formatPageCount(pageCount: number | null) {
