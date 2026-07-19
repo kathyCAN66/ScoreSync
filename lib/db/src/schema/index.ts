@@ -148,6 +148,16 @@ export const annotationPreferences = pgTable("annotation_preferences", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Sidebar-only cross-PDF dissemination targets for a shared source annotation. */
+export const officialPartAnnotationTargets = pgTable("official_part_annotation_targets", {
+  annotationId: uuid("annotation_id").notNull().references(() => officialPartAnnotations.id, { onDelete: "cascade" }),
+  targetPartId: uuid("target_part_id").notNull().references(() => officialPieceParts.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("official_part_annotation_targets_pkey").on(table.annotationId, table.targetPartId),
+  index("official_part_annotation_targets_part_idx").on(table.targetPartId, table.annotationId),
+]);
+
 /** Delegated section assignment work. It references official sources instead of copying PDFs. */
 export const sectionLeaderAssignmentTasks = pgTable("section_leader_assignment_tasks", {
   id: uuid("id").defaultRandom().primaryKey(),

@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useCreateAnnotation,
-  useDeleteAnnotation,
+  useAddAnnotationTargets,
+  useDeleteAnnotationTarget,
   useGetAnnotationPreferences,
+  useGetAnnotationTargets,
   useListAnnotations,
   usePublishAnnotations,
   useUpdateAnnotation,
   useUpdateAnnotationPreferences,
   type Annotation,
 } from "@workspace/api-client-react";
-import { Eye, Pencil, Send, Settings2, Trash2, X } from "lucide-react";
+import { Eye, Pencil, Send, Settings2, Share2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -113,6 +115,7 @@ export function OfficialPartAnnotationViewer({
   isDirector,
   isSectionLeader,
   assignedPartId,
+  shareableParts,
   onRefreshSignedUrl,
 }: {
   pieceId: string;
@@ -121,6 +124,7 @@ export function OfficialPartAnnotationViewer({
   isDirector: boolean;
   isSectionLeader: boolean;
   assignedPartId?: string;
+  shareableParts: Array<{ id: string; instrument: string; subtypeLabel?: string | null; partLabel: string }>;
   onRefreshSignedUrl: () => Promise<string | null>;
 }) {
   const pagesRef = useRef<HTMLDivElement>(null);
@@ -128,7 +132,7 @@ export function OfficialPartAnnotationViewer({
   const isPart = target.kind === "official_part";
   const canPersonal =
     isDirector || (isPart && (isSectionLeader || assignedPartId === target.id));
-  const canShared = isPart && (isDirector || isSectionLeader);
+  const canShared = isDirector || (isPart && isSectionLeader);
   const [interactionMode, setInteractionMode] = useState<"view" | "annotate">(
     "view",
   );
@@ -143,6 +147,9 @@ export function OfficialPartAnnotationViewer({
   const [manageOpen, setManageOpen] = useState(false);
   const [selectedForPublish, setSelectedForPublish] = useState<string[]>([]);
   const [unpublishId, setUnpublishId] = useState<string | null>(null);
+  const [shareAnnotationId, setShareAnnotationId] = useState<string | null>(null);
+  const [selectedTargetPartIds, setSelectedTargetPartIds] = useState<string[]>([]);
+  const [draftTargetPartIds, setDraftTargetPartIds] = useState<string[]>([]);
   const [emphasizedMarkerId, setEmphasizedMarkerId] = useState<string | null>(
     null,
   );
@@ -158,9 +165,20 @@ export function OfficialPartAnnotationViewer({
   const { data: preferences } = useGetAnnotationPreferences();
   const createAnnotation = useCreateAnnotation();
   const updateAnnotation = useUpdateAnnotation();
-  const deleteAnnotation = useDeleteAnnotation();
   const updatePreferences = useUpdateAnnotationPreferences();
   const publishAnnotations = usePublishAnnotations();
+  const addAnnotationTargets = useAddAnnotationTargets();
+  const deleteAnnotationTarget = useDeleteAnnotationTarget();
+  const { data: annotationTargets, refetch: refetchAnnotationTargets } = useGetAnnotationTargets(
+    pieceId,
+    shareAnnotationId ?? "",
+    { query: { enabled: Boolean(shareAnnotationId) } as any },
+  );
+  const { data: editingAnnotationTargets, refetch: refetchEditingAnnotationTargets } = useGetAnnotationTargets(
+    pieceId,
+    draft?.id ?? "",
+    { query: { enabled: Boolean(draft?.id && newVisibility === "shared") } as any },
+  );
   const sharedColor = isDirector
     ? DIRECTOR_SHARED_COLOR
     : SECTION_LEADER_SHARED_COLOR;
@@ -170,13 +188,25 @@ export function OfficialPartAnnotationViewer({
     () =>
       annotations.filter(
         (note) =>
-          note.targetKind === target.kind &&
-          note.officialPartVersion === target.versionNumber &&
-          (target.kind === "conductor_score" ||
-            note.officialPartId === target.id),
+          (note.targetKind === target.kind &&
+            note.officialPartVersion === target.versionNumber &&
+            (target.kind === "conductor_score" || note.officialPartId === target.id)) ||
+          (target.kind === "official_part" &&
+            note.disseminationTargets.some(
+              (share) => share.targetPartId === target.id,
+            )),
       ),
     [annotations, target],
   );
+  const isSidebarOnlyShare = (note: Annotation) =>
+    target.kind === "official_part" &&
+    note.officialPartId !== target.id &&
+    note.disseminationTargets.some((share) => share.targetPartId === target.id);
+  const sharedFromLabel = (note: Annotation) =>
+    target.kind === "official_part"
+      ? note.disseminationTargets.find((share) => share.targetPartId === target.id)
+          ?.sourcePartLabel
+      : undefined;
   const matchesFilter = (note: (typeof annotations)[number]) => {
     if (note.visibility === "personal")
       return note.authorId === userId
@@ -196,8 +226,7 @@ export function OfficialPartAnnotationViewer({
     (note) =>
       canShared &&
       note.authorId === userId &&
-      note.visibility === "personal" &&
-      note.targetKind === "official_part",
+      note.visibility === "personal",
   );
   const ownSharedNotes = targetAnnotations.filter(
     (note) =>
@@ -388,6 +417,7 @@ export function OfficialPartAnnotationViewer({
       .querySelectorAll("[data-annotation-marker]")
       .forEach((marker) => marker.remove());
     for (const note of visibleAnnotations) {
+      if (isSidebarOnlyShare(note)) continue;
       const page = container.querySelector<HTMLElement>(
         `[data-page="${note.pageNumber}"]`,
       );
@@ -450,14 +480,22 @@ export function OfficialPartAnnotationViewer({
       visibility: newVisibility,
     } as const;
     try {
-      if (draft.id)
-        await updateAnnotation.mutateAsync({
+      const saved = draft.id
+        ? await updateAnnotation.mutateAsync({
           pieceId,
           annotationId: draft.id,
           data,
+        })
+        : await createAnnotation.mutateAsync({ pieceId, data });
+      if (newVisibility === "shared" && draftTargetPartIds.length > 0) {
+        await addAnnotationTargets.mutateAsync({
+          pieceId,
+          annotationId: saved.id,
+          data: { partIds: draftTargetPartIds },
         });
-      else await createAnnotation.mutateAsync({ pieceId, data });
+      }
       setDraft(null);
+      setDraftTargetPartIds([]);
       await refetch();
       toast.success(draft.id ? "Annotation updated." : "Annotation saved.");
     } catch (error) {
@@ -475,7 +513,7 @@ export function OfficialPartAnnotationViewer({
       setSelectedForPublish([]);
       await refetch();
       toast.success(
-        "Shared copies published; your personal notes remain unchanged.",
+        "Selected annotations are now shared.",
       );
     } catch (error) {
       toast.error(
@@ -532,6 +570,7 @@ export function OfficialPartAnnotationViewer({
     );
   }
   function openSidebarAnnotation(note: Annotation) {
+    if (isSidebarOnlyShare(note)) return;
     if (interactionMode === "annotate" && note.authorId === userId) {
       setNewVisibility(note.visibility);
       setDraft({
@@ -552,12 +591,7 @@ export function OfficialPartAnnotationViewer({
     if (!unpublishId) return;
     const note = ownSharedNotes.find((item) => item.id === unpublishId);
     try {
-      if (note?.publishedFromAnnotationId)
-        await deleteAnnotation.mutateAsync({
-          pieceId,
-          annotationId: unpublishId,
-        });
-      else if (note)
+      if (note)
         await updateAnnotation.mutateAsync({
           pieceId,
           annotationId: note.id,
@@ -577,17 +611,48 @@ export function OfficialPartAnnotationViewer({
         });
       setUnpublishId(null);
       await refetch();
-      toast.success(
-        note?.publishedFromAnnotationId
-          ? "Shared copy unpublished. Your original personal note remains."
-          : "Annotation is now personal.",
-      );
+      toast.success("Annotation is now personal. Its target shares are dormant until it is shared again.");
     } catch (error) {
       toast.error(
         error instanceof Error
           ? error.message
           : "Could not unpublish annotation.",
       );
+    }
+  }
+  async function addTargets() {
+    if (!shareAnnotationId || selectedTargetPartIds.length === 0) return;
+    try {
+      await addAnnotationTargets.mutateAsync({
+        pieceId,
+        annotationId: shareAnnotationId,
+        data: { partIds: selectedTargetPartIds },
+      });
+      setSelectedTargetPartIds([]);
+      await Promise.all([refetchAnnotationTargets(), refetch()]);
+      toast.success("Annotation shared to selected parts.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not share annotation.");
+    }
+  }
+  async function removeTarget(targetPartId: string) {
+    if (!shareAnnotationId) return;
+    try {
+      await deleteAnnotationTarget.mutateAsync({ pieceId, annotationId: shareAnnotationId, targetPartId });
+      await Promise.all([refetchAnnotationTargets(), refetch()]);
+      toast.success("Target share removed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove target share.");
+    }
+  }
+  async function removeEditingTarget(targetPartId: string) {
+    if (!draft?.id) return;
+    try {
+      await deleteAnnotationTarget.mutateAsync({ pieceId, annotationId: draft.id, targetPartId });
+      await Promise.all([refetchEditingAnnotationTargets(), refetch()]);
+      toast.success("Target share removed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove target share.");
     }
   }
   const toggle = (key: keyof VisibilityFilters) =>
@@ -623,6 +688,17 @@ export function OfficialPartAnnotationViewer({
           : (PAIRED_SHARED_COLORS[personalDisplayColor] ?? "#5b21b6");
     return OTHER_PERSONAL_COLOR;
   };
+  const draftTargetOptions = draft?.id
+    ? editingAnnotationTargets?.eligibleParts ?? []
+    : shareableParts
+        .filter((part) => target.kind === "conductor_score" || part.id !== target.id)
+        .map((part) => ({
+          partId: part.id,
+          label: [part.instrument, part.subtypeLabel, part.partLabel].filter(Boolean).join(" / "),
+        }));
+  const editingPersistedShared = Boolean(
+    draft?.id && annotations.find((note) => note.id === draft.id)?.visibility === "shared",
+  );
 
   return (
     <div className="flex h-full min-w-0">
@@ -745,7 +821,8 @@ export function OfficialPartAnnotationViewer({
             </p>
           ) : (
             visibleAnnotations.map((note) => {
-              const canEdit = note.authorId === userId;
+              const sidebarOnly = isSidebarOnlyShare(note);
+              const canEdit = note.authorId === userId && !sidebarOnly;
               return (
                 <article
                   key={note.id}
@@ -758,7 +835,7 @@ export function OfficialPartAnnotationViewer({
                 >
                   <div className="flex items-start gap-1">
                     <p className="min-w-0 flex-1 font-medium">
-                      M. {note.measureNumber} · p. {note.pageNumber}
+                      {sidebarOnly ? `Shared note · M. ${note.measureNumber}` : `M. ${note.measureNumber} · p. ${note.pageNumber}`}
                     </p>
                     {canEdit && (
                       <Button
@@ -792,6 +869,11 @@ export function OfficialPartAnnotationViewer({
                     {note.visibility === "shared" ? "Shared" : "Personal"}
                     {note.publishedFromAnnotationId ? " · Published copy" : ""}
                   </p>
+                  {sidebarOnly && (
+                    <p className="mt-1 text-xs font-medium text-primary">
+                      Shared from {sharedFromLabel(note)} · source p. {note.pageNumber}
+                    </p>
+                  )}
                 </article>
               );
             })
@@ -801,7 +883,7 @@ export function OfficialPartAnnotationViewer({
       <Dialog
         open={Boolean(draft)}
         onOpenChange={(open) => {
-          if (!open) setDraft(null);
+          if (!open) { setDraft(null); setDraftTargetPartIds([]); }
         }}
       >
         <DialogContent>
@@ -873,6 +955,32 @@ export function OfficialPartAnnotationViewer({
                     </Button>
                   ))}
                 </div>
+              )}
+              {canShared && (
+                <section className="space-y-2 rounded border p-3">
+                  <p className="text-sm font-medium">Visibility</p>
+                  <div className="flex gap-2">
+                    <Button type="button" size="sm" variant={newVisibility === "personal" ? "default" : "outline"} onClick={() => setNewVisibility("personal")}>Personal</Button>
+                    <Button type="button" size="sm" variant={newVisibility === "shared" ? "default" : "outline"} onClick={() => setNewVisibility("shared")}>Shared</Button>
+                  </div>
+                  {newVisibility === "shared" && (
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs text-muted-foreground">Optional: share to other uploaded official parts. These notes are sidebar-only on another PDF until placement support arrives.</p>
+                      {draft.id && editingAnnotationTargets?.targets.map((part) => (
+                        <div key={part.partId} className="flex items-center justify-between gap-2 rounded border p-2 text-xs">
+                          <span>{part.label}</span>
+                          {editingPersistedShared ? <Button type="button" size="sm" variant="outline" disabled={deleteAnnotationTarget.isPending} onClick={() => void removeEditingTarget(part.partId)}>Remove</Button> : <span className="text-muted-foreground">Reactivates on save</span>}
+                        </div>
+                      ))}
+                      {draftTargetOptions.map((part) => (
+                        <label key={part.partId} className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" checked={draftTargetPartIds.includes(part.partId)} onChange={() => setDraftTargetPartIds((ids) => ids.includes(part.partId) ? ids.filter((id) => id !== part.partId) : [...ids, part.partId])} />
+                          {part.label}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </section>
               )}
               <p className="text-sm text-muted-foreground">
                 {newVisibility === "shared"
@@ -946,9 +1054,8 @@ export function OfficialPartAnnotationViewer({
           <DialogHeader>
             <DialogTitle>Manage visibility</DialogTitle>
             <DialogDescription>
-              Publishing creates a shared copy. Unpublishing a published copy
-              removes only that copy and keeps the source; other shared notes
-              become personal again.
+              Publishing changes the selected note to Shared. Taking it back to
+              Personal hides its target shares until the same note is shared again.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -956,7 +1063,7 @@ export function OfficialPartAnnotationViewer({
               <p className="mb-2 text-sm font-medium">Publish personal notes</p>
               {ownPersonalPartNotes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No personal part notes are available to publish.
+                  No personal notes are available to publish.
                 </p>
               ) : (
                 ownPersonalPartNotes.map((note) => (
@@ -1007,13 +1114,12 @@ export function OfficialPartAnnotationViewer({
                     <span>
                       M. {note.measureNumber} · {note.value}
                     </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setUnpublishId(note.id)}
-                    >
-                      Unpublish
-                    </Button>
+                    <span className="flex shrink-0 gap-1">
+                      <Button size="sm" variant="outline" onClick={() => { setShareAnnotationId(note.id); setSelectedTargetPartIds([]); }}>
+                        <Share2 className="mr-1 h-3.5 w-3.5" /> Share to parts
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setUnpublishId(note.id)}>Unpublish</Button>
+                    </span>
                   </div>
                 ))
               )}
@@ -1026,6 +1132,40 @@ export function OfficialPartAnnotationViewer({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={Boolean(shareAnnotationId)} onOpenChange={(open) => { if (!open) { setShareAnnotationId(null); setSelectedTargetPartIds([]); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Share to parts</DialogTitle>
+            <DialogDescription>
+              Shares appear as sidebar-only notes on other PDFs. Their source PDF marker and coordinates are never copied.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <section>
+              <p className="mb-2 text-sm font-medium">Already shared to</p>
+              {annotationTargets?.targets.length ? annotationTargets.targets.map((part) => (
+                <div key={part.partId} className="mb-2 flex items-center justify-between gap-2 rounded border p-2 text-sm">
+                  <span>{part.label}</span>
+                  <Button size="sm" variant="outline" disabled={deleteAnnotationTarget.isPending} onClick={() => void removeTarget(part.partId)}>Remove</Button>
+                </div>
+              )) : <p className="text-sm text-muted-foreground">Not shared to another part yet.</p>}
+            </section>
+            <section>
+              <p className="mb-2 text-sm font-medium">Available official parts</p>
+              {annotationTargets?.eligibleParts.length ? annotationTargets.eligibleParts.map((part) => (
+                <label key={part.partId} className="mb-2 flex items-center gap-2 rounded border p-2 text-sm">
+                  <input type="checkbox" checked={selectedTargetPartIds.includes(part.partId)} onChange={() => setSelectedTargetPartIds((ids) => ids.includes(part.partId) ? ids.filter((id) => id !== part.partId) : [...ids, part.partId])} />
+                  {part.label}
+                </label>
+              )) : <p className="text-sm text-muted-foreground">No additional official parts are available to you.</p>}
+              <Button className="mt-2" size="sm" disabled={selectedTargetPartIds.length === 0 || addAnnotationTargets.isPending} onClick={() => void addTargets()}>
+                <Share2 className="mr-1 h-3.5 w-3.5" /> Share selected
+              </Button>
+            </section>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setShareAnnotationId(null)}>Done</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <AlertDialog
         open={Boolean(unpublishId)}
         onOpenChange={(open) => {
@@ -1036,8 +1176,8 @@ export function OfficialPartAnnotationViewer({
           <AlertDialogHeader>
             <AlertDialogTitle>Unpublish this annotation?</AlertDialogTitle>
             <AlertDialogDescription>
-              The shared visibility will be removed. A published copy is deleted
-              while its original personal note remains.
+              This annotation will become Personal. Its saved target shares will
+              stay dormant and reactivate only if you share this same note again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -1563,6 +1563,10 @@ export const ListAnnotationsResponseItem = zod.object({
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
+  "disseminationTargets": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "sourcePartLabel": zod.string()
+})),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
@@ -1609,13 +1613,17 @@ export const CreateAnnotationResponse = zod.object({
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
+  "disseminationTargets": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "sourcePartLabel": zod.string()
+})),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
 
 
 /**
- * @summary Publish copies of the caller's personal official-part annotations
+ * @summary Change the caller's personal annotations to shared
  */
 export const PublishAnnotationsParams = zod.object({
   "pieceId": zod.coerce.string()
@@ -1648,10 +1656,78 @@ export const PublishAnnotationsResponseItem = zod.object({
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
+  "disseminationTargets": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "sourcePartLabel": zod.string()
+})),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })
 export const PublishAnnotationsResponse = zod.array(PublishAnnotationsResponseItem)
+
+
+/**
+ * @summary List an authored annotation's target shares and eligible official parts
+ */
+export const GetAnnotationTargetsParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "annotationId": zod.coerce.string()
+})
+
+export const GetAnnotationTargetsResponse = zod.object({
+  "targets": zod.array(zod.object({
+  "partId": zod.string(),
+  "label": zod.string(),
+  "sourcePartLabel": zod.string().optional()
+})),
+  "eligibleParts": zod.array(zod.object({
+  "partId": zod.string(),
+  "label": zod.string(),
+  "sourcePartLabel": zod.string().optional()
+}))
+})
+
+
+/**
+ * @summary Share an authored annotation to one or more official parts
+ */
+export const AddAnnotationTargetsParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "annotationId": zod.coerce.string()
+})
+
+export const addAnnotationTargetsBodyPartIdsMax = 100;
+
+
+
+export const AddAnnotationTargetsBody = zod.object({
+  "partIds": zod.array(zod.string()).min(1).max(addAnnotationTargetsBodyPartIdsMax)
+})
+
+export const AddAnnotationTargetsResponse = zod.object({
+  "targets": zod.array(zod.object({
+  "partId": zod.string(),
+  "label": zod.string(),
+  "sourcePartLabel": zod.string().optional()
+})),
+  "eligibleParts": zod.array(zod.object({
+  "partId": zod.string(),
+  "label": zod.string(),
+  "sourcePartLabel": zod.string().optional()
+}))
+})
+
+
+/**
+ * @summary Remove an authored annotation's target share
+ */
+export const DeleteAnnotationTargetParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "annotationId": zod.coerce.string(),
+  "targetPartId": zod.coerce.string()
+})
+
+export const DeleteAnnotationTargetResponse = zod.void()
 
 
 /**
@@ -1715,6 +1791,10 @@ export const UpdateAnnotationResponse = zod.object({
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
+  "disseminationTargets": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "sourcePartLabel": zod.string()
+})),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date()
 })

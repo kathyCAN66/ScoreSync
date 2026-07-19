@@ -24,6 +24,8 @@ import type {
   Annotation,
   AnnotationInput,
   AnnotationPreferences,
+  AnnotationTargetsInput,
+  AnnotationTargetsResponse,
   BulkRosterClaimReviewResult,
   Concert,
   ConcertDetail,
@@ -5441,7 +5443,7 @@ export const getPublishAnnotationsUrl = (pieceId: string,) => {
 }
 
 /**
- * @summary Publish copies of the caller's personal official-part annotations
+ * @summary Change the caller's personal annotations to shared
  */
 export const publishAnnotations = async (pieceId: string,
     publishAnnotationsInput: PublishAnnotationsInput, options?: RequestInit): Promise<Annotation[]> => {
@@ -5491,7 +5493,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PublishAnnotationsMutationError = ErrorType<unknown>
 
     /**
- * @summary Publish copies of the caller's personal official-part annotations
+ * @summary Change the caller's personal annotations to shared
  */
 export const usePublishAnnotations = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishAnnotations>>, TError,{pieceId: string;data: BodyType<PublishAnnotationsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -5502,6 +5504,237 @@ export const usePublishAnnotations = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getPublishAnnotationsMutationOptions(options));
+    }
+
+export const getGetAnnotationTargetsUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/targets`
+}
+
+/**
+ * @summary List an authored annotation's target shares and eligible official parts
+ */
+export const getAnnotationTargets = async (pieceId: string,
+    annotationId: string, options?: RequestInit): Promise<AnnotationTargetsResponse> => {
+
+  return customFetch<AnnotationTargetsResponse>(getGetAnnotationTargetsUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAnnotationTargetsQueryKey = (pieceId: string,
+    annotationId: string,) => {
+    return [
+    `/api/pieces/${pieceId}/annotations/${annotationId}/targets`
+    ] as const;
+    }
+
+
+export const getGetAnnotationTargetsQueryOptions = <TData = Awaited<ReturnType<typeof getAnnotationTargets>>, TError = ErrorType<unknown>>(pieceId: string,
+    annotationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnnotationTargets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAnnotationTargetsQueryKey(pieceId,annotationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnnotationTargets>>> = ({ signal }) => getAnnotationTargets(pieceId,annotationId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pieceId !== null && pieceId !== undefined && annotationId !== null && annotationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnotationTargets>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAnnotationTargetsQueryResult = NonNullable<Awaited<ReturnType<typeof getAnnotationTargets>>>
+export type GetAnnotationTargetsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List an authored annotation's target shares and eligible official parts
+ */
+
+export function useGetAnnotationTargets<TData = Awaited<ReturnType<typeof getAnnotationTargets>>, TError = ErrorType<unknown>>(
+ pieceId: string,
+    annotationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnnotationTargets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAnnotationTargetsQueryOptions(pieceId,annotationId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddAnnotationTargetsUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/targets`
+}
+
+/**
+ * @summary Share an authored annotation to one or more official parts
+ */
+export const addAnnotationTargets = async (pieceId: string,
+    annotationId: string,
+    annotationTargetsInput: AnnotationTargetsInput, options?: RequestInit): Promise<AnnotationTargetsResponse> => {
+
+  return customFetch<AnnotationTargetsResponse>(getAddAnnotationTargetsUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationTargetsInput)
+  }
+);}
+
+
+
+
+
+export const getAddAnnotationTargetsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAnnotationTargets>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationTargetsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addAnnotationTargets>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationTargetsInput>}, TContext> => {
+
+const mutationKey = ['addAnnotationTargets'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addAnnotationTargets>>, {pieceId: string;annotationId: string;data: BodyType<AnnotationTargetsInput>}> = (props) => {
+          const {pieceId,annotationId,data} = props ?? {};
+
+          return  addAnnotationTargets(pieceId,annotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddAnnotationTargetsMutationResult = NonNullable<Awaited<ReturnType<typeof addAnnotationTargets>>>
+    export type AddAnnotationTargetsMutationBody = BodyType<AnnotationTargetsInput>
+    export type AddAnnotationTargetsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Share an authored annotation to one or more official parts
+ */
+export const useAddAnnotationTargets = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAnnotationTargets>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationTargetsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addAnnotationTargets>>,
+        TError,
+        {pieceId: string;annotationId: string;data: BodyType<AnnotationTargetsInput>},
+        TContext
+      > => {
+      return useMutation(getAddAnnotationTargetsMutationOptions(options));
+    }
+
+export const getDeleteAnnotationTargetUrl = (pieceId: string,
+    annotationId: string,
+    targetPartId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/targets/${targetPartId}`
+}
+
+/**
+ * @summary Remove an authored annotation's target share
+ */
+export const deleteAnnotationTarget = async (pieceId: string,
+    annotationId: string,
+    targetPartId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteAnnotationTargetUrl(pieceId,annotationId,targetPartId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAnnotationTargetMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotationTarget>>, TError,{pieceId: string;annotationId: string;targetPartId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotationTarget>>, TError,{pieceId: string;annotationId: string;targetPartId: string}, TContext> => {
+
+const mutationKey = ['deleteAnnotationTarget'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAnnotationTarget>>, {pieceId: string;annotationId: string;targetPartId: string}> = (props) => {
+          const {pieceId,annotationId,targetPartId} = props ?? {};
+
+          return  deleteAnnotationTarget(pieceId,annotationId,targetPartId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAnnotationTargetMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAnnotationTarget>>>
+
+    export type DeleteAnnotationTargetMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Remove an authored annotation's target share
+ */
+export const useDeleteAnnotationTarget = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotationTarget>>, TError,{pieceId: string;annotationId: string;targetPartId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAnnotationTarget>>,
+        TError,
+        {pieceId: string;annotationId: string;targetPartId: string},
+        TContext
+      > => {
+      return useMutation(getDeleteAnnotationTargetMutationOptions(options));
     }
 
 export const getGetAnnotationPreferencesUrl = () => {

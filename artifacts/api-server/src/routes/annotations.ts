@@ -54,6 +54,11 @@ const SECTION_LEADER_SHARED_COLOR = "#16a34a";
 const annotationFields =
   "id, piece_id, target_kind, official_part_id, official_part_version, page_number, normalized_x, normalized_y, measure_number, annotation_type, annotation_value, color, visibility, author_id, author_role, published_from_annotation_id, published_from_created_at, created_at, updated_at, profiles!official_part_annotations_author_id_fkey(name)";
 
+type DisseminationTarget = {
+  targetPartId: string;
+  sourcePartLabel: string;
+};
+
 function parseInput(body: unknown): AnnotationInput | null {
   const value = body as Record<string, unknown> | null;
   if (!value || typeof value !== "object") return null;
@@ -116,7 +121,7 @@ function parseInput(body: unknown): AnnotationInput | null {
   };
 }
 
-function toAnnotation(row: any) {
+function toAnnotation(row: any, disseminationTargets: DisseminationTarget[] = []) {
   const author = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
   return {
     id: row.id,
@@ -137,9 +142,32 @@ function toAnnotation(row: any) {
     authorRole: row.author_role,
     publishedFromAnnotationId: row.published_from_annotation_id,
     publishedFromCreatedAt: row.published_from_created_at,
+    disseminationTargets,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function partLabel(part: any) {
+  return [part.instrument, part.subtype_label, part.part_label]
+    .filter((value) => typeof value === "string" && value.trim())
+    .join(" / ");
+}
+
+async function annotationTargetMap(req: Parameters<typeof requestSupabase>[0], annotationIds: string[]) {
+  if (annotationIds.length === 0) return new Map<string, DisseminationTarget[]>();
+  const { data, error } = await requestSupabase(req)
+    .from("official_part_annotation_targets")
+    .select("annotation_id, target_part_id, source_part_label")
+    .in("annotation_id", annotationIds);
+  if (error) throw error;
+  const targets = new Map<string, DisseminationTarget[]>();
+  for (const row of data ?? []) {
+    const items = targets.get(row.annotation_id) ?? [];
+    items.push({ targetPartId: row.target_part_id, sourcePartLabel: row.source_part_label });
+    targets.set(row.annotation_id, items);
+  }
+  return targets;
 }
 
 async function requireAccessiblePiece(
@@ -203,7 +231,8 @@ router.get("/pieces/:pieceId/annotations", async (req, res) => {
       .order("page_number")
       .order("created_at");
     if (error) throw error;
-    res.json((data ?? []).map(toAnnotation));
+    const targets = await annotationTargetMap(req, (data ?? []).map((row: any) => row.id));
+    res.json((data ?? []).map((row: any) => toAnnotation(row, targets.get(row.id))));
   } catch (error) {
     sendDatabaseError(res, error);
   }
@@ -226,22 +255,17 @@ router.post("/pieces/:pieceId/annotations", async (req, res) => {
     }
     if (
       input.targetKind === "conductor_score" &&
-      (context.membership.role !== "director" ||
-        input.visibility !== "personal")
+      context.membership.role !== "director"
     ) {
       res.status(403).json({
-        error: "Conductor-score annotations are private director notes",
+        error: "Conductor-score annotations require director access",
       });
       return;
     }
-    if (input.visibility === "shared" && input.targetKind !== "official_part") {
-      res
-        .status(403)
-        .json({ error: "Shared annotations must target an official part" });
-      return;
-    }
     const role =
-      input.visibility === "personal"
+      input.targetKind === "conductor_score"
+        ? "director"
+        : input.visibility === "personal"
         ? "musician"
         : await authorRole(req, context.membership.role, input.officialPartId);
     const authorRoleValue =
@@ -302,7 +326,7 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
     const { data: current, error: currentError } = await supabase
       .from("official_part_annotations")
       .select(
-        "id, target_kind, official_part_id, official_part_version, author_id, visibility",
+        "id, target_kind, official_part_id, official_part_version, author_id, author_role, visibility",
       )
       .eq("id", req.params.annotationId)
       .eq("piece_id", context.pieceId)
@@ -318,22 +342,22 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
       });
       return;
     }
-    const mayUnpublish =
-      current.visibility === "shared" &&
-      input.visibility === "personal" &&
-      current.author_id === req.user!.id;
     if (
       current.target_kind !== input.targetKind ||
       current.official_part_id !== input.officialPartId ||
-      current.official_part_version !== input.officialPartVersion ||
-      (current.visibility !== input.visibility && !mayUnpublish)
+      current.official_part_version !== input.officialPartVersion
     ) {
       res.status(400).json({
         error:
-          "Annotations cannot be moved between targets, versions, or visibility modes",
+          "Annotations cannot be moved between targets or PDF versions",
       });
       return;
     }
+    const sharedRole = input.visibility === "shared"
+      ? current.target_kind === "conductor_score"
+        ? "director"
+        : await authorRole(req, context.membership.role, current.official_part_id)
+      : current.author_role;
     const { data, error } = await supabase
       .from("official_part_annotations")
       .update({
@@ -343,11 +367,11 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
         measure_number: input.measureNumber,
         annotation_type: input.type,
         annotation_value: input.value,
-        color:
-          current.visibility === "shared" && !mayUnpublish
-            ? undefined
-            : input.color,
+        color: input.visibility === "shared"
+          ? sharedRole === "director" ? DIRECTOR_SHARED_COLOR : SECTION_LEADER_SHARED_COLOR
+          : input.color,
         visibility: input.visibility,
+        author_role: sharedRole,
         updated_at: new Date().toISOString(),
       })
       .eq("id", current.id)
@@ -389,55 +413,138 @@ router.post("/pieces/:pieceId/annotations/publish", async (req, res) => {
       .eq("piece_id", context.pieceId)
       .in("id", annotationIds)
       .eq("author_id", req.user!.id)
-      .eq("visibility", "personal")
-      .eq("target_kind", "official_part");
+      .eq("visibility", "personal");
     if (sourceError) throw sourceError;
     if ((sources ?? []).length !== annotationIds.length) {
       res.status(403).json({
-        error: "Only your personal official-part annotations can be published",
+        error: "Only your personal annotations can be published",
       });
       return;
     }
-    const rows = await Promise.all(
-      (sources ?? []).map(async (source: any) => ({
-        piece_id: source.piece_id,
-        target_kind: "official_part",
-        official_part_id: source.official_part_id,
-        official_part_version: source.official_part_version,
-        page_number: source.page_number,
-        normalized_x: source.normalized_x,
-        normalized_y: source.normalized_y,
-        measure_number: source.measure_number,
-        annotation_type: source.annotation_type,
-        annotation_value: source.annotation_value,
-        color:
-          (await authorRole(
-            req,
-            context.membership.role,
-            source.official_part_id,
-          )) === "director"
-            ? DIRECTOR_SHARED_COLOR
-            : SECTION_LEADER_SHARED_COLOR,
-        visibility: "shared",
-        author_id: req.user!.id,
-        author_role: await authorRole(
-          req,
-          context.membership.role,
-          source.official_part_id,
-        ),
-        published_from_annotation_id: source.id,
-        published_from_created_at: source.created_at,
-      })),
-    );
-    const { data, error } = await supabase
-      .from("official_part_annotations")
-      .insert(rows)
-      .select(annotationFields);
-    if (error) throw error;
-    res.status(201).json((data ?? []).map(toAnnotation));
+    const updated = await Promise.all((sources ?? []).map(async (source: any) => {
+      const sharedRole = source.target_kind === "conductor_score"
+        ? "director"
+        : await authorRole(req, context.membership.role, source.official_part_id);
+      const { data, error } = await supabase.from("official_part_annotations")
+        .update({
+          visibility: "shared",
+          author_role: sharedRole,
+          color: sharedRole === "director" ? DIRECTOR_SHARED_COLOR : SECTION_LEADER_SHARED_COLOR,
+          published_from_annotation_id: null,
+          published_from_created_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", source.id)
+        .select(annotationFields)
+        .single();
+      if (error) throw error;
+      return data;
+    }));
+    res.status(201).json(updated.map((row: any) => toAnnotation(row)));
   } catch (error) {
     sendDatabaseError(res, error);
   }
+});
+
+async function requireAuthoredAnnotation(
+  req: Parameters<typeof requestSupabase>[0],
+  pieceId: string,
+  annotationId: string,
+) {
+  const { data, error } = await requestSupabase(req)
+    .from("official_part_annotations")
+    .select("id, author_id, target_kind, official_part_id, visibility")
+    .eq("id", annotationId)
+    .eq("piece_id", pieceId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return { error: "Annotation not found", status: 404 } as const;
+  if (data.author_id !== req.user!.id)
+    return { error: "Only the annotation author may share it to parts", status: 403 } as const;
+  return { annotation: data } as const;
+}
+
+async function annotationTargetResponse(
+  req: Parameters<typeof requestSupabase>[0],
+  pieceId: string,
+  annotationId: string,
+  sourcePartId: string | null,
+) {
+  const supabase = requestSupabase(req);
+  let candidatesQuery = supabase
+    .from("official_piece_parts")
+    .select("id, instrument, subtype_label, part_label")
+    .eq("piece_id", pieceId);
+  if (sourcePartId) candidatesQuery = candidatesQuery.neq("id", sourcePartId);
+  const [{ data: targetRows, error: targetError }, { data: candidates, error: candidateError }] = await Promise.all([
+    supabase
+      .from("official_part_annotation_targets")
+      .select("target_part_id, source_part_label, official_piece_parts!official_part_annotation_targets_target_part_id_fkey(id, instrument, subtype_label, part_label)")
+      .eq("annotation_id", annotationId),
+    candidatesQuery.order("instrument")
+      .order("subtype_label")
+      .order("part_label"),
+  ]);
+  if (targetError) throw targetError;
+  if (candidateError) throw candidateError;
+  const targets = (targetRows ?? []).map((row: any) => ({
+    partId: row.target_part_id,
+    label: partLabel(row.official_piece_parts),
+    sourcePartLabel: row.source_part_label,
+  }));
+  const targetIds = new Set(targets.map((target) => target.partId));
+  return {
+    targets,
+    eligibleParts: (candidates ?? [])
+      .filter((part: any) => !targetIds.has(part.id))
+      .map((part: any) => ({ partId: part.id, label: partLabel(part) })),
+  };
+}
+
+router.get("/pieces/:pieceId/annotations/:annotationId/targets", async (req, res) => {
+  try {
+    const context = await requireAccessiblePiece(req, res);
+    if (!context) return;
+    const source = await requireAuthoredAnnotation(req, context.pieceId, req.params.annotationId);
+    if ("error" in source) { res.status(source.status ?? 400).json({ error: source.error }); return; }
+    res.json(await annotationTargetResponse(req, context.pieceId, source.annotation.id, source.annotation.official_part_id));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/pieces/:pieceId/annotations/:annotationId/targets", async (req, res) => {
+  const partIds = Array.isArray(req.body?.partIds) && req.body.partIds.every((id: unknown) => typeof id === "string")
+    ? [...new Set(req.body.partIds as string[])] : [];
+  if (partIds.length === 0 || partIds.length > 100) {
+    res.status(400).json({ error: "Choose between one and 100 target parts" }); return;
+  }
+  try {
+    const context = await requireAccessiblePiece(req, res);
+    if (!context) return;
+    if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    const source = await requireAuthoredAnnotation(req, context.pieceId, req.params.annotationId);
+    if ("error" in source) { res.status(source.status ?? 400).json({ error: source.error }); return; }
+    if (source.annotation.visibility !== "shared") { res.status(400).json({ error: "Share the annotation before adding target parts" }); return; }
+    const { error } = await requestSupabase(req)
+      .from("official_part_annotation_targets")
+      .upsert(partIds.map((targetPartId) => ({ annotation_id: source.annotation.id, target_part_id: targetPartId })), { onConflict: "annotation_id,target_part_id", ignoreDuplicates: true });
+    if (error) throw error;
+    res.status(201).json(await annotationTargetResponse(req, context.pieceId, source.annotation.id, source.annotation.official_part_id));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/pieces/:pieceId/annotations/:annotationId/targets/:targetPartId", async (req, res) => {
+  try {
+    const context = await requireAccessiblePiece(req, res);
+    if (!context) return;
+    if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    const source = await requireAuthoredAnnotation(req, context.pieceId, req.params.annotationId);
+    if ("error" in source) { res.status(source.status ?? 400).json({ error: source.error }); return; }
+    if (source.annotation.visibility !== "shared") { res.status(400).json({ error: "Share the annotation before changing target parts" }); return; }
+    const { error } = await requestSupabase(req).from("official_part_annotation_targets")
+      .delete().eq("annotation_id", source.annotation.id).eq("target_part_id", req.params.targetPartId);
+    if (error) throw error;
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 router.get("/annotation-preferences", async (req, res) => {

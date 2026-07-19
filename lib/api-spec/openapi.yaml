@@ -1109,7 +1109,7 @@ paths:
     post:
       operationId: publishAnnotations
       tags: [annotations]
-      summary: Publish copies of the caller's personal official-part annotations
+      summary: Change the caller's personal annotations to shared
       parameters:
         - name: pieceId
           in: path
@@ -1128,6 +1128,64 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Annotation" }
+
+  /pieces/{pieceId}/annotations/{annotationId}/targets:
+    get:
+      operationId: getAnnotationTargets
+      tags: [annotations]
+      summary: List an authored annotation's target shares and eligible official parts
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: annotationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Current and eligible target parts, content: { application/json: { schema: { $ref: "#/components/schemas/AnnotationTargetsResponse" } } } }
+    post:
+      operationId: addAnnotationTargets
+      tags: [annotations]
+      summary: Share an authored annotation to one or more official parts
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: annotationId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnotationTargetsInput" }
+      responses:
+        "201": { description: Updated target shares, content: { application/json: { schema: { $ref: "#/components/schemas/AnnotationTargetsResponse" } } } }
+
+  /pieces/{pieceId}/annotations/{annotationId}/targets/{targetPartId}:
+    delete:
+      operationId: deleteAnnotationTarget
+      tags: [annotations]
+      summary: Remove an authored annotation's target share
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: annotationId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: targetPartId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Removed }
 
   /annotation-preferences:
     get:
@@ -2096,7 +2154,7 @@ components:
     # ── Annotations ──
     Annotation:
       type: object
-      required: [id, pieceId, targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, publishedFromAnnotationId, publishedFromCreatedAt, createdAt, updatedAt]
+      required: [id, pieceId, targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, publishedFromAnnotationId, publishedFromCreatedAt, disseminationTargets, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2139,6 +2197,9 @@ components:
         publishedFromCreatedAt:
           type: [string, "null"]
           format: date-time
+        disseminationTargets:
+          type: array
+          items: { $ref: "#/components/schemas/AnnotationDisseminationTarget" }
         createdAt:
           type: string
           format: date-time
@@ -2185,6 +2246,42 @@ components:
           minItems: 1
           maxItems: 100
           items: { type: string }
+
+    AnnotationDisseminationTarget:
+      type: object
+      required: [targetPartId, sourcePartLabel]
+      properties:
+        targetPartId: { type: string }
+        sourcePartLabel: { type: string }
+
+    AnnotationTargetPart:
+      type: object
+      required: [partId, label]
+      properties:
+        partId: { type: string }
+        label: { type: string }
+        sourcePartLabel: { type: string }
+
+    AnnotationTargetsInput:
+      type: object
+      required: [partIds]
+      properties:
+        partIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string }
+
+    AnnotationTargetsResponse:
+      type: object
+      required: [targets, eligibleParts]
+      properties:
+        targets:
+          type: array
+          items: { $ref: "#/components/schemas/AnnotationTargetPart" }
+        eligibleParts:
+          type: array
+          items: { $ref: "#/components/schemas/AnnotationTargetPart" }
 
     AnnotationPreferences:
       type: object

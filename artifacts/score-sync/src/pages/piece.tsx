@@ -237,9 +237,9 @@ export default function PieceViewer() {
           ) : isDirector && activeViewer?.kind === 'roster' ? (
             <AssignmentRosterPanel roster={assignmentData?.roster ?? []} />
           ) : activeOfficialPart ? (
-            <OfficialPartAnnotationViewer pieceId={id!} target={{ kind: 'official_part', ...activeOfficialPart }} userId={user?.id} isDirector={isDirector} isSectionLeader={Boolean(officialData?.canViewSectionLibrary)} assignedPartId={displayedOfficialPart?.id} onRefreshSignedUrl={refreshActiveOfficialPdf} />
+            <OfficialPartAnnotationViewer pieceId={id!} target={{ kind: 'official_part', ...activeOfficialPart }} userId={user?.id} isDirector={isDirector} isSectionLeader={Boolean(officialData?.canViewSectionLibrary)} assignedPartId={displayedOfficialPart?.id} shareableParts={officialData?.parts ?? []} onRefreshSignedUrl={refreshActiveOfficialPdf} />
           ) : isDirector && activeViewer?.kind === 'conductor' && officialData?.conductorScore ? (
-            <OfficialPartAnnotationViewer pieceId={id!} target={{ kind: 'conductor_score', ...officialData.conductorScore }} userId={user?.id} isDirector={isDirector} isSectionLeader={false} onRefreshSignedUrl={refreshActiveOfficialPdf} />
+            <OfficialPartAnnotationViewer pieceId={id!} target={{ kind: 'conductor_score', ...officialData.conductorScore }} userId={user?.id} isDirector={isDirector} isSectionLeader={false} shareableParts={officialData?.parts ?? []} onRefreshSignedUrl={refreshActiveOfficialPdf} />
           ) : viewerFile ? (
             <iframe title={viewerFile.originalFilename} src={viewerFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
           ) : (

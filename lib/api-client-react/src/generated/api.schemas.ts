@@ -859,6 +859,11 @@ export const AnnotationAuthorRole = {
   musician: 'musician',
 } as const;
 
+export interface AnnotationDisseminationTarget {
+  targetPartId: string;
+  sourcePartLabel: string;
+}
+
 export interface Annotation {
   id: string;
   pieceId: string;
@@ -881,6 +886,7 @@ export interface Annotation {
   publishedFromAnnotationId: string | null;
   /** @nullable */
   publishedFromCreatedAt: string | null;
+  disseminationTargets: AnnotationDisseminationTarget[];
   createdAt: string;
   updatedAt: string;
 }
@@ -930,6 +936,25 @@ export interface PublishAnnotationsInput {
      * @maxItems 100
      */
   annotationIds: string[];
+}
+
+export interface AnnotationTargetPart {
+  partId: string;
+  label: string;
+  sourcePartLabel?: string;
+}
+
+export interface AnnotationTargetsInput {
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
+  partIds: string[];
+}
+
+export interface AnnotationTargetsResponse {
+  targets: AnnotationTargetPart[];
+  eligibleParts: AnnotationTargetPart[];
 }
 
 export interface AnnotationPreferences {

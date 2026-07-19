@@ -11,6 +11,12 @@ Migration: `supabase/migrations/202607190002_official_part_annotations.sql`
 
 Annotations target `official_part_id` plus the exact `official_part_version`. The viewer draws markers only when both match the PDF it rendered. Annotations for another version remain in that part's sidebar with an “Other PDF version” label.
 
+## Dissemination and visibility
+
+An annotation has one current visibility state: **Personal** or **Shared**. Publishing changes the same annotation to Shared; taking it back changes that same annotation to Personal. It is never represented by a personal source plus a shared copy.
+
+Cross-PDF target shares are sidebar-only and keep no target-PDF coordinates. Target records are retained when an author makes a note Personal, but are dormant and inaccessible to recipients. Republishing the same authored note intentionally reactivates those previously authorized targets; authors can review or remove them from the edit panel before or after republishing.
+
 ## Acceptance checklist
 
 ### Director
