@@ -550,6 +550,73 @@ export const GetConcertResponse = zod.object({
 
 
 /**
+ * @summary List a concert roster with ensemble details (Director only)
+ */
+export const ListConcertParticipantsParams = zod.object({
+  "concertId": zod.coerce.string()
+})
+
+export const ListConcertParticipantsResponseItem = zod.object({
+  "membershipId": zod.string(),
+  "userId": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['director', 'musician']),
+  "mainInstrument": zod.string().nullable(),
+  "leadershipTitle": zod.union([zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "avatarUrl": zod.string().nullish()
+})
+export const ListConcertParticipantsResponse = zod.array(ListConcertParticipantsResponseItem)
+
+
+/**
+ * @summary Add one ensemble member to a concert (Director only)
+ */
+export const AddConcertParticipantParams = zod.object({
+  "concertId": zod.coerce.string()
+})
+
+
+
+
+export const AddConcertParticipantBody = zod.object({
+  "membershipId": zod.string().min(1)
+})
+
+export const AddConcertParticipantResponse = zod.object({
+  "membershipId": zod.string(),
+  "userId": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['director', 'musician']),
+  "mainInstrument": zod.string().nullable(),
+  "leadershipTitle": zod.union([zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "avatarUrl": zod.string().nullish()
+})
+
+
+/**
+ * @summary Add all current musicians in the ensemble to a concert (Director only)
+ */
+export const AddAllConcertParticipantsParams = zod.object({
+  "concertId": zod.coerce.string()
+})
+
+export const AddAllConcertParticipantsResponse = zod.object({
+  "addedCount": zod.number()
+})
+
+
+/**
+ * @summary Remove one ensemble member from a concert (Director only)
+ */
+export const RemoveConcertParticipantParams = zod.object({
+  "concertId": zod.coerce.string(),
+  "membershipId": zod.coerce.string()
+})
+
+export const RemoveConcertParticipantResponse = zod.void()
+
+
+/**
  * @summary List pieces in a concert folder
  */
 export const ListPiecesParams = zod.object({

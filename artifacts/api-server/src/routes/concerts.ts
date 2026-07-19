@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { CreateConcertBody } from "@workspace/api-zod";
+import { AddConcertParticipantBody, CreateConcertBody } from "@workspace/api-zod";
 import { getMembership, requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
 
 const router = Router();
@@ -9,6 +9,29 @@ async function getConcertForMember(concertId: string, req: Parameters<typeof req
     .select("id, ensemble_id, title, date, venue, description, created_at").eq("id", concertId).maybeSingle();
   if (error) throw error;
   return data;
+}
+
+function participantResponse(member: {
+  id: string; user_id: string; role: "director" | "musician"; main_instrument: string | null; leadership_title: "section_leader" | null;
+  profiles: unknown;
+}) {
+  const profile = member.profiles as { name: string; avatar_url: string | null } | null;
+  return {
+    membershipId: member.id,
+    userId: member.user_id,
+    name: profile?.name ?? "Ensemble member",
+    role: member.role,
+    mainInstrument: member.main_instrument,
+    leadershipTitle: member.leadership_title,
+    avatarUrl: profile?.avatar_url ?? null,
+  };
+}
+
+async function getDirectorConcert(concertId: string, req: Parameters<typeof requestSupabase>[0], res: Parameters<typeof requireDirector>[1]) {
+  const concert = await getConcertForMember(concertId, req);
+  if (!concert) { res.status(404).json({ error: "Concert not found" }); return null; }
+  if (!await requireDirector(req, res, concert.ensemble_id)) return null;
+  return concert;
 }
 
 router.get("/ensembles/:ensembleId/concerts", async (req, res) => {
@@ -89,6 +112,76 @@ router.get("/concerts/:concertId", async (req, res) => {
         };
       }),
     });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/concerts/:concertId/participants", async (req, res) => {
+  try {
+    const concert = await getDirectorConcert(req.params.concertId, req, res);
+    if (!concert) return;
+    const { data, error } = await requestSupabase(req)
+      .from("concert_participants")
+      .select("ensemble_memberships!concert_participants_membership_id_fkey(id, user_id, role, main_instrument, leadership_title, profiles!ensemble_memberships_user_id_fkey(name, avatar_url))")
+      .eq("concert_id", concert.id);
+    if (error) throw error;
+    const participants = (data ?? [])
+      .map((row) => row.ensemble_memberships as unknown as Parameters<typeof participantResponse>[0] | null)
+      .filter((member): member is Parameters<typeof participantResponse>[0] => member !== null)
+      .map(participantResponse)
+      .sort((left, right) => left.name.localeCompare(right.name));
+    res.json(participants);
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/concerts/:concertId/participants", async (req, res) => {
+  const parsed = AddConcertParticipantBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "membershipId is required" }); return; }
+  try {
+    const concert = await getDirectorConcert(req.params.concertId, req, res);
+    if (!concert) return;
+    const supabase = requestSupabase(req);
+    const { data: member, error: memberError } = await supabase
+      .from("ensemble_memberships")
+      .select("id, user_id, role, main_instrument, leadership_title, profiles!ensemble_memberships_user_id_fkey(name, avatar_url)")
+      .eq("id", parsed.data.membershipId).eq("ensemble_id", concert.ensemble_id).eq("role", "musician").maybeSingle();
+    if (memberError) throw memberError;
+    if (!member) { res.status(404).json({ error: "Musician not found in this ensemble" }); return; }
+    const { error } = await supabase.from("concert_participants")
+      .upsert({ concert_id: concert.id, membership_id: member.id }, { onConflict: "concert_id,membership_id", ignoreDuplicates: true });
+    if (error) throw error;
+    res.status(201).json(participantResponse(member));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.post("/concerts/:concertId/participants/add-all", async (req, res) => {
+  try {
+    const concert = await getDirectorConcert(req.params.concertId, req, res);
+    if (!concert) return;
+    const supabase = requestSupabase(req);
+    const [{ data: members, error: membersError }, { data: existing, error: existingError }] = await Promise.all([
+      supabase.from("ensemble_memberships").select("id").eq("ensemble_id", concert.ensemble_id).eq("role", "musician"),
+      supabase.from("concert_participants").select("membership_id").eq("concert_id", concert.id),
+    ]);
+    if (membersError || existingError) throw membersError ?? existingError;
+    const existingIds = new Set((existing ?? []).map((participant) => participant.membership_id));
+    const additions = (members ?? []).filter((member) => !existingIds.has(member.id));
+    if (additions.length) {
+      const { error } = await supabase.from("concert_participants")
+        .insert(additions.map((member) => ({ concert_id: concert.id, membership_id: member.id })));
+      if (error) throw error;
+    }
+    res.json({ addedCount: additions.length });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/concerts/:concertId/participants/:membershipId", async (req, res) => {
+  try {
+    const concert = await getDirectorConcert(req.params.concertId, req, res);
+    if (!concert) return;
+    const { error } = await requestSupabase(req).from("concert_participants")
+      .delete().eq("concert_id", concert.id).eq("membership_id", req.params.membershipId);
+    if (error) throw error;
+    res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }
 });
 

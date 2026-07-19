@@ -385,6 +385,46 @@ export interface ConcertDetail {
   pieces: ConcertPiece[];
 }
 
+export type ConcertParticipantRole = typeof ConcertParticipantRole[keyof typeof ConcertParticipantRole];
+
+
+export const ConcertParticipantRole = {
+  director: 'director',
+  musician: 'musician',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ConcertParticipantLeadershipTitle = typeof ConcertParticipantLeadershipTitle[keyof typeof ConcertParticipantLeadershipTitle] | null;
+
+
+export const ConcertParticipantLeadershipTitle = {
+  section_leader: 'section_leader',
+} as const;
+
+export interface ConcertParticipant {
+  membershipId: string;
+  userId: string;
+  name: string;
+  role: ConcertParticipantRole;
+  /** @nullable */
+  mainInstrument: string | null;
+  /** @nullable */
+  leadershipTitle: ConcertParticipantLeadershipTitle;
+  /** @nullable */
+  avatarUrl?: string | null;
+}
+
+export interface ConcertParticipantInput {
+  /** @minLength 1 */
+  membershipId: string;
+}
+
+export interface ConcertParticipantAddAllResult {
+  addedCount: number;
+}
+
 export interface ConcertInput {
   /** @minLength 1 */
   title: string;

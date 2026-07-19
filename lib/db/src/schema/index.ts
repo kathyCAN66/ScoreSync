@@ -58,6 +58,15 @@ export const concerts = pgTable("concerts", {
   ...timestamps,
 }, (table) => [index("concerts_ensemble_created_idx").on(table.ensembleId, table.createdAt)]);
 
+export const concertParticipants = pgTable("concert_participants", {
+  concertId: uuid("concert_id").notNull().references(() => concerts.id, { onDelete: "cascade" }),
+  membershipId: uuid("membership_id").notNull().references(() => ensembleMemberships.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("concert_participants_concert_membership_key").on(table.concertId, table.membershipId),
+  index("concert_participants_membership_concert_idx").on(table.membershipId, table.concertId),
+]);
+
 export const pieces = pgTable("pieces", {
   id: uuid("id").defaultRandom().primaryKey(),
   concertId: uuid("concert_id").notNull().references(() => concerts.id, { onDelete: "cascade" }),

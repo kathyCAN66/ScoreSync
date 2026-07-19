@@ -556,6 +556,79 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /concerts/{concertId}/participants:
+    get:
+      operationId: listConcertParticipants
+      tags: [concerts]
+      summary: List a concert roster with ensemble details (Director only)
+      parameters:
+        - name: concertId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Concert roster
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ConcertParticipant" }
+    post:
+      operationId: addConcertParticipant
+      tags: [concerts]
+      summary: Add one ensemble member to a concert (Director only)
+      parameters:
+        - name: concertId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConcertParticipantInput" }
+      responses:
+        "201":
+          description: Added participant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConcertParticipant" }
+
+  /concerts/{concertId}/participants/add-all:
+    post:
+      operationId: addAllConcertParticipants
+      tags: [concerts]
+      summary: Add all current musicians in the ensemble to a concert (Director only)
+      parameters:
+        - name: concertId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Number of members added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConcertParticipantAddAllResult" }
+
+  /concerts/{concertId}/participants/{membershipId}:
+    delete:
+      operationId: removeConcertParticipant
+      tags: [concerts]
+      summary: Remove one ensemble member from a concert (Director only)
+      parameters:
+        - name: concertId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: membershipId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Removed participant }
+
   # ── PIECES ───────────────────────────────────────────────────────────────────
   /concerts/{concertId}/pieces:
     get:
@@ -1207,6 +1280,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ConcertPiece"
+
+    ConcertParticipant:
+      type: object
+      required: [membershipId, userId, name, role, mainInstrument, leadershipTitle]
+      properties:
+        membershipId: { type: string }
+        userId: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [director, musician] }
+        mainInstrument: { type: [string, "null"] }
+        leadershipTitle: { type: [string, "null"], enum: [section_leader, null] }
+        avatarUrl: { type: [string, "null"] }
+
+    ConcertParticipantInput:
+      type: object
+      required: [membershipId]
+      properties:
+        membershipId: { type: string, minLength: 1 }
+
+    ConcertParticipantAddAllResult:
+      type: object
+      required: [addedCount]
+      properties:
+        addedCount: { type: integer }
 
     ConcertInput:
       type: object

@@ -26,6 +26,9 @@ import type {
   Concert,
   ConcertDetail,
   ConcertInput,
+  ConcertParticipant,
+  ConcertParticipantAddAllResult,
+  ConcertParticipantInput,
   Dashboard,
   Ensemble,
   EnsembleDetail,
@@ -2020,6 +2023,299 @@ export function useGetConcert<TData = Awaited<ReturnType<typeof getConcert>>, TE
 
 
 
+
+export const getListConcertParticipantsUrl = (concertId: string,) => {
+
+
+
+
+  return `/api/concerts/${concertId}/participants`
+}
+
+/**
+ * @summary List a concert roster with ensemble details (Director only)
+ */
+export const listConcertParticipants = async (concertId: string, options?: RequestInit): Promise<ConcertParticipant[]> => {
+
+  return customFetch<ConcertParticipant[]>(getListConcertParticipantsUrl(concertId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListConcertParticipantsQueryKey = (concertId: string,) => {
+    return [
+    `/api/concerts/${concertId}/participants`
+    ] as const;
+    }
+
+
+export const getListConcertParticipantsQueryOptions = <TData = Awaited<ReturnType<typeof listConcertParticipants>>, TError = ErrorType<unknown>>(concertId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listConcertParticipants>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListConcertParticipantsQueryKey(concertId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConcertParticipants>>> = ({ signal }) => listConcertParticipants(concertId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: concertId !== null && concertId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConcertParticipants>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListConcertParticipantsQueryResult = NonNullable<Awaited<ReturnType<typeof listConcertParticipants>>>
+export type ListConcertParticipantsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List a concert roster with ensemble details (Director only)
+ */
+
+export function useListConcertParticipants<TData = Awaited<ReturnType<typeof listConcertParticipants>>, TError = ErrorType<unknown>>(
+ concertId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listConcertParticipants>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListConcertParticipantsQueryOptions(concertId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddConcertParticipantUrl = (concertId: string,) => {
+
+
+
+
+  return `/api/concerts/${concertId}/participants`
+}
+
+/**
+ * @summary Add one ensemble member to a concert (Director only)
+ */
+export const addConcertParticipant = async (concertId: string,
+    concertParticipantInput: ConcertParticipantInput, options?: RequestInit): Promise<ConcertParticipant> => {
+
+  return customFetch<ConcertParticipant>(getAddConcertParticipantUrl(concertId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(concertParticipantInput)
+  }
+);}
+
+
+
+
+
+export const getAddConcertParticipantMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addConcertParticipant>>, TError,{concertId: string;data: BodyType<ConcertParticipantInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addConcertParticipant>>, TError,{concertId: string;data: BodyType<ConcertParticipantInput>}, TContext> => {
+
+const mutationKey = ['addConcertParticipant'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addConcertParticipant>>, {concertId: string;data: BodyType<ConcertParticipantInput>}> = (props) => {
+          const {concertId,data} = props ?? {};
+
+          return  addConcertParticipant(concertId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddConcertParticipantMutationResult = NonNullable<Awaited<ReturnType<typeof addConcertParticipant>>>
+    export type AddConcertParticipantMutationBody = BodyType<ConcertParticipantInput>
+    export type AddConcertParticipantMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Add one ensemble member to a concert (Director only)
+ */
+export const useAddConcertParticipant = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addConcertParticipant>>, TError,{concertId: string;data: BodyType<ConcertParticipantInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addConcertParticipant>>,
+        TError,
+        {concertId: string;data: BodyType<ConcertParticipantInput>},
+        TContext
+      > => {
+      return useMutation(getAddConcertParticipantMutationOptions(options));
+    }
+
+export const getAddAllConcertParticipantsUrl = (concertId: string,) => {
+
+
+
+
+  return `/api/concerts/${concertId}/participants/add-all`
+}
+
+/**
+ * @summary Add all current musicians in the ensemble to a concert (Director only)
+ */
+export const addAllConcertParticipants = async (concertId: string, options?: RequestInit): Promise<ConcertParticipantAddAllResult> => {
+
+  return customFetch<ConcertParticipantAddAllResult>(getAddAllConcertParticipantsUrl(concertId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAddAllConcertParticipantsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAllConcertParticipants>>, TError,{concertId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addAllConcertParticipants>>, TError,{concertId: string}, TContext> => {
+
+const mutationKey = ['addAllConcertParticipants'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addAllConcertParticipants>>, {concertId: string}> = (props) => {
+          const {concertId} = props ?? {};
+
+          return  addAllConcertParticipants(concertId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddAllConcertParticipantsMutationResult = NonNullable<Awaited<ReturnType<typeof addAllConcertParticipants>>>
+
+    export type AddAllConcertParticipantsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Add all current musicians in the ensemble to a concert (Director only)
+ */
+export const useAddAllConcertParticipants = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAllConcertParticipants>>, TError,{concertId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addAllConcertParticipants>>,
+        TError,
+        {concertId: string},
+        TContext
+      > => {
+      return useMutation(getAddAllConcertParticipantsMutationOptions(options));
+    }
+
+export const getRemoveConcertParticipantUrl = (concertId: string,
+    membershipId: string,) => {
+
+
+
+
+  return `/api/concerts/${concertId}/participants/${membershipId}`
+}
+
+/**
+ * @summary Remove one ensemble member from a concert (Director only)
+ */
+export const removeConcertParticipant = async (concertId: string,
+    membershipId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getRemoveConcertParticipantUrl(concertId,membershipId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveConcertParticipantMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeConcertParticipant>>, TError,{concertId: string;membershipId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeConcertParticipant>>, TError,{concertId: string;membershipId: string}, TContext> => {
+
+const mutationKey = ['removeConcertParticipant'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeConcertParticipant>>, {concertId: string;membershipId: string}> = (props) => {
+          const {concertId,membershipId} = props ?? {};
+
+          return  removeConcertParticipant(concertId,membershipId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveConcertParticipantMutationResult = NonNullable<Awaited<ReturnType<typeof removeConcertParticipant>>>
+
+    export type RemoveConcertParticipantMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Remove one ensemble member from a concert (Director only)
+ */
+export const useRemoveConcertParticipant = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeConcertParticipant>>, TError,{concertId: string;membershipId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof removeConcertParticipant>>,
+        TError,
+        {concertId: string;membershipId: string},
+        TContext
+      > => {
+      return useMutation(getRemoveConcertParticipantMutationOptions(options));
+    }
 
 export const getListPiecesUrl = (concertId: string,) => {
 
