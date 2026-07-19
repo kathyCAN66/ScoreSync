@@ -350,9 +350,17 @@ router.get("/pieces/:pieceId/official-parts", async (req, res) => {
       if (scoreError) throw scoreError;
       conductorScore = score ? { pieceId: score.piece_id, originalFilename: score.original_filename, uploadedAt: score.uploaded_at, versionNumber: score.version_number, pageCount: score.page_count, signedUrl: await createSignedFileUrl(req, score.storage_path) } : null;
     }
-    // RLS limits a musician's result to their assignment. The explicit field
-    // makes that contract clear to the client without exposing any roster data.
-    res.json({ parts, myAssignedPart: isDirector ? null : (parts[0] ?? null), conductorScore, canManageOfficialParts: isDirector && !result.archived, maxUploadBytes: MAX_PDF_BYTES });
+    const { data: ownAssignment, error: assignmentError } = !isDirector
+      ? await supabase.from("official_part_assignments").select("official_part_id, ensemble_memberships!official_part_assignments_membership_id_fkey(user_id)").eq("piece_id", result.piece.id)
+      : { data: [], error: null };
+    if (assignmentError) throw assignmentError;
+    const myAssignmentId = (ownAssignment ?? []).find((assignment: any) => assignment.ensemble_memberships?.user_id === req.user!.id)?.official_part_id ?? null;
+    const { data: memberDetail, error: memberError } = await supabase.from("ensemble_memberships")
+      .select("role, leadership_title").eq("ensemble_id", result.ensembleId).eq("user_id", req.user!.id).maybeSingle();
+    if (memberError) throw memberError;
+    // RLS limits section leaders to the exact instrument and concert/task scope.
+    // Keep the assigned part explicit so library ordering can never change it.
+    res.json({ parts, myAssignedPart: isDirector ? null : (parts.find((part) => part.id === myAssignmentId) ?? null), conductorScore, canManageOfficialParts: isDirector && !result.archived, canViewSectionLibrary: !isDirector && memberDetail?.leadership_title === "section_leader", maxUploadBytes: MAX_PDF_BYTES });
   } catch (error) { sendDatabaseError(res, error); }
 });
 

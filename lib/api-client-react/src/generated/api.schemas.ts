@@ -639,6 +639,7 @@ export interface OfficialPartsResponse {
   myAssignedPart: OfficialPart | null;
   conductorScore?: OfficialConductorScore | null;
   canManageOfficialParts: boolean;
+  canViewSectionLibrary: boolean;
   maxUploadBytes: number;
 }
 
@@ -703,6 +704,90 @@ export type OfficialPartAssignmentRosterRosterItem = {
 
 export interface OfficialPartAssignmentRoster {
   roster: OfficialPartAssignmentRosterRosterItem[];
+}
+
+export type SectionLeaderTaskStatus = typeof SectionLeaderTaskStatus[keyof typeof SectionLeaderTaskStatus];
+
+
+export const SectionLeaderTaskStatus = {
+  pending: 'pending',
+  in_progress: 'in_progress',
+  completed: 'completed',
+  revoked: 'revoked',
+} as const;
+
+export interface SectionLeaderTask {
+  id: string;
+  concertId: string;
+  pieceId: string;
+  instrument: string;
+  leaderMembershipId: string;
+  leaderName: string;
+  concertTitle: string;
+  pieceTitle: string;
+  /** @nullable */
+  dueAt?: string | null;
+  status: SectionLeaderTaskStatus;
+  /** @nullable */
+  completedAt?: string | null;
+  /** @nullable */
+  leaderSeenAt: string | null;
+  createdAt: string;
+}
+
+export interface SectionLeaderTasksResponse {
+  tasks: SectionLeaderTask[];
+  /** @minimum 0 */
+  unreadCount: number;
+}
+
+export interface SectionLeaderTaskCreateInput {
+  leaderMembershipId: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  instrument: string;
+  /** @nullable */
+  dueAt?: string | null;
+}
+
+export type SectionLeaderTaskUpdateInputStatus = typeof SectionLeaderTaskUpdateInputStatus[keyof typeof SectionLeaderTaskUpdateInputStatus];
+
+
+export const SectionLeaderTaskUpdateInputStatus = {
+  pending: 'pending',
+  in_progress: 'in_progress',
+  completed: 'completed',
+  revoked: 'revoked',
+} as const;
+
+export interface SectionLeaderTaskUpdateInput {
+  leaderMembershipId?: string;
+  /** @nullable */
+  dueAt?: string | null;
+  status?: SectionLeaderTaskUpdateInputStatus;
+}
+
+export interface DelegatedPartAssignmentInput {
+  membershipId: string;
+  /** @nullable */
+  officialPartId: string | null;
+}
+
+export type SectionLeaderTaskDetailRosterItem = {
+  membershipId: string;
+  musicianName: string;
+  /** @nullable */
+  ensembleInstrument: string | null;
+  /** @nullable */
+  assignedOfficialPartId: string | null;
+};
+
+export interface SectionLeaderTaskDetail {
+  task: SectionLeaderTask;
+  parts: OfficialPart[];
+  roster: SectionLeaderTaskDetailRosterItem[];
 }
 
 export interface PieceInput {

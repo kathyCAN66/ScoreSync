@@ -985,6 +985,60 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfficialPartUnassignInput" } } } }
       responses: { "204": { description: Unassigned } }
 
+  /pieces/{pieceId}/section-leader-tasks:
+    get:
+      operationId: listPieceSectionLeaderTasks
+      tags: [pieces]
+      summary: List a director's delegated section tasks for this piece
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Tasks, content: { application/json: { schema: { $ref: "#/components/schemas/SectionLeaderTasksResponse" } } } } }
+    post:
+      operationId: createSectionLeaderTask
+      tags: [pieces]
+      summary: Delegate one instrument section's assignments to its section leader
+      parameters: [{ name: pieceId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SectionLeaderTaskCreateInput" } } } }
+      responses: { "201": { description: Task created, content: { application/json: { schema: { $ref: "#/components/schemas/SectionLeaderTask" } } } } }
+
+  /section-leader/tasks:
+    get:
+      operationId: listMySectionLeaderTasks
+      tags: [section-leader]
+      summary: List the caller's delegated section-assignment tasks
+      responses: { "200": { description: Tasks, content: { application/json: { schema: { $ref: "#/components/schemas/SectionLeaderTasksResponse" } } } } }
+
+  /section-leader/tasks/{taskId}:
+    get:
+      operationId: getSectionLeaderTask
+      tags: [section-leader]
+      summary: Get the scoped library and roster for one delegated task
+      parameters: [{ name: taskId, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Task detail, content: { application/json: { schema: { $ref: "#/components/schemas/SectionLeaderTaskDetail" } } } } }
+    put:
+      operationId: updateSectionLeaderTask
+      tags: [section-leader]
+      summary: Director override, reassignment, revoke, or completion
+      parameters: [{ name: taskId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SectionLeaderTaskUpdateInput" } } } }
+      responses: { "200": { description: Task updated, content: { application/json: { schema: { $ref: "#/components/schemas/SectionLeaderTask" } } } } }
+
+  /section-leader/tasks/{taskId}/assignments:
+    put:
+      operationId: assignDelegatedOfficialPart
+      tags: [section-leader]
+      summary: Assign or remove an official part within the delegated section only
+      parameters: [{ name: taskId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DelegatedPartAssignmentInput" } } } }
+      responses: { "204": { description: Assignment saved } }
+
+  /section-leader/tasks/{taskId}/complete:
+    post:
+      operationId: completeSectionLeaderTask
+      tags: [section-leader]
+      summary: Mark the caller's active delegated task complete
+      parameters: [{ name: taskId, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Task completed } }
+
   /pieces/{pieceId}/activity:
     get:
       operationId: getPieceActivity
@@ -1793,12 +1847,13 @@ components:
 
     OfficialPartsResponse:
       type: object
-      required: [parts, myAssignedPart, canManageOfficialParts, maxUploadBytes]
+      required: [parts, myAssignedPart, canManageOfficialParts, canViewSectionLibrary, maxUploadBytes]
       properties:
         parts: { type: array, items: { $ref: "#/components/schemas/OfficialPart" } }
         myAssignedPart: { anyOf: [{ $ref: "#/components/schemas/OfficialPart" }, { type: "null" }] }
         conductorScore: { anyOf: [{ $ref: "#/components/schemas/OfficialConductorScore" }, { type: "null" }] }
         canManageOfficialParts: { type: boolean }
+        canViewSectionLibrary: { type: boolean }
         maxUploadBytes: { type: integer }
 
     OfficialPartCreateInput:
@@ -1847,6 +1902,65 @@ components:
               musicianName: { type: string }
               ensembleInstrument: { type: [string, "null"] }
               assignedOfficialPart: { anyOf: [{ $ref: "#/components/schemas/OfficialPart" }, { type: "null" }] }
+
+    SectionLeaderTask:
+      type: object
+      required: [id, concertId, pieceId, instrument, leaderMembershipId, leaderName, concertTitle, pieceTitle, status, leaderSeenAt, createdAt]
+      properties:
+        id: { type: string }
+        concertId: { type: string }
+        pieceId: { type: string }
+        instrument: { type: string }
+        leaderMembershipId: { type: string }
+        leaderName: { type: string }
+        concertTitle: { type: string }
+        pieceTitle: { type: string }
+        dueAt: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [pending, in_progress, completed, revoked] }
+        completedAt: { type: [string, "null"], format: date-time }
+        leaderSeenAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+    SectionLeaderTasksResponse:
+      type: object
+      required: [tasks, unreadCount]
+      properties:
+        tasks: { type: array, items: { $ref: "#/components/schemas/SectionLeaderTask" } }
+        unreadCount: { type: integer, minimum: 0 }
+    SectionLeaderTaskCreateInput:
+      type: object
+      required: [leaderMembershipId, instrument]
+      properties:
+        leaderMembershipId: { type: string }
+        instrument: { type: string, minLength: 1, maxLength: 120 }
+        dueAt: { type: [string, "null"], format: date-time }
+    SectionLeaderTaskUpdateInput:
+      type: object
+      properties:
+        leaderMembershipId: { type: string }
+        dueAt: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [pending, in_progress, completed, revoked] }
+    DelegatedPartAssignmentInput:
+      type: object
+      required: [membershipId, officialPartId]
+      properties:
+        membershipId: { type: string }
+        officialPartId: { type: [string, "null"] }
+    SectionLeaderTaskDetail:
+      type: object
+      required: [task, parts, roster]
+      properties:
+        task: { $ref: "#/components/schemas/SectionLeaderTask" }
+        parts: { type: array, items: { $ref: "#/components/schemas/OfficialPart" } }
+        roster:
+          type: array
+          items:
+            type: object
+            required: [membershipId, musicianName, ensembleInstrument, assignedOfficialPartId]
+            properties:
+              membershipId: { type: string }
+              musicianName: { type: string }
+              ensembleInstrument: { type: [string, "null"] }
+              assignedOfficialPartId: { type: [string, "null"] }
 
     PieceInput:
       type: object

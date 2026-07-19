@@ -31,6 +31,7 @@ import type {
   ConcertParticipantAddAllResult,
   ConcertParticipantInput,
   Dashboard,
+  DelegatedPartAssignmentInput,
   DisplayOrderInput,
   Ensemble,
   EnsembleDetail,
@@ -73,6 +74,11 @@ import type {
   RosterImportInput,
   RosterImportResult,
   RosterRecord,
+  SectionLeaderTask,
+  SectionLeaderTaskCreateInput,
+  SectionLeaderTaskDetail,
+  SectionLeaderTaskUpdateInput,
+  SectionLeaderTasksResponse,
   User
 } from './api.schemas';
 
@@ -4677,6 +4683,524 @@ export const useUnassignOfficialPart = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUnassignOfficialPartMutationOptions(options));
+    }
+
+export const getListPieceSectionLeaderTasksUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/section-leader-tasks`
+}
+
+/**
+ * @summary List a director's delegated section tasks for this piece
+ */
+export const listPieceSectionLeaderTasks = async (pieceId: string, options?: RequestInit): Promise<SectionLeaderTasksResponse> => {
+
+  return customFetch<SectionLeaderTasksResponse>(getListPieceSectionLeaderTasksUrl(pieceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPieceSectionLeaderTasksQueryKey = (pieceId: string,) => {
+    return [
+    `/api/pieces/${pieceId}/section-leader-tasks`
+    ] as const;
+    }
+
+
+export const getListPieceSectionLeaderTasksQueryOptions = <TData = Awaited<ReturnType<typeof listPieceSectionLeaderTasks>>, TError = ErrorType<unknown>>(pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPieceSectionLeaderTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPieceSectionLeaderTasksQueryKey(pieceId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPieceSectionLeaderTasks>>> = ({ signal }) => listPieceSectionLeaderTasks(pieceId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: pieceId !== null && pieceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPieceSectionLeaderTasks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPieceSectionLeaderTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listPieceSectionLeaderTasks>>>
+export type ListPieceSectionLeaderTasksQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List a director's delegated section tasks for this piece
+ */
+
+export function useListPieceSectionLeaderTasks<TData = Awaited<ReturnType<typeof listPieceSectionLeaderTasks>>, TError = ErrorType<unknown>>(
+ pieceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPieceSectionLeaderTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPieceSectionLeaderTasksQueryOptions(pieceId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSectionLeaderTaskUrl = (pieceId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/section-leader-tasks`
+}
+
+/**
+ * @summary Delegate one instrument section's assignments to its section leader
+ */
+export const createSectionLeaderTask = async (pieceId: string,
+    sectionLeaderTaskCreateInput: SectionLeaderTaskCreateInput, options?: RequestInit): Promise<SectionLeaderTask> => {
+
+  return customFetch<SectionLeaderTask>(getCreateSectionLeaderTaskUrl(pieceId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(sectionLeaderTaskCreateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSectionLeaderTaskMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSectionLeaderTask>>, TError,{pieceId: string;data: BodyType<SectionLeaderTaskCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSectionLeaderTask>>, TError,{pieceId: string;data: BodyType<SectionLeaderTaskCreateInput>}, TContext> => {
+
+const mutationKey = ['createSectionLeaderTask'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSectionLeaderTask>>, {pieceId: string;data: BodyType<SectionLeaderTaskCreateInput>}> = (props) => {
+          const {pieceId,data} = props ?? {};
+
+          return  createSectionLeaderTask(pieceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSectionLeaderTaskMutationResult = NonNullable<Awaited<ReturnType<typeof createSectionLeaderTask>>>
+    export type CreateSectionLeaderTaskMutationBody = BodyType<SectionLeaderTaskCreateInput>
+    export type CreateSectionLeaderTaskMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delegate one instrument section's assignments to its section leader
+ */
+export const useCreateSectionLeaderTask = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSectionLeaderTask>>, TError,{pieceId: string;data: BodyType<SectionLeaderTaskCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createSectionLeaderTask>>,
+        TError,
+        {pieceId: string;data: BodyType<SectionLeaderTaskCreateInput>},
+        TContext
+      > => {
+      return useMutation(getCreateSectionLeaderTaskMutationOptions(options));
+    }
+
+export const getListMySectionLeaderTasksUrl = () => {
+
+
+
+
+  return `/api/section-leader/tasks`
+}
+
+/**
+ * @summary List the caller's delegated section-assignment tasks
+ */
+export const listMySectionLeaderTasks = async ( options?: RequestInit): Promise<SectionLeaderTasksResponse> => {
+
+  return customFetch<SectionLeaderTasksResponse>(getListMySectionLeaderTasksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMySectionLeaderTasksQueryKey = () => {
+    return [
+    `/api/section-leader/tasks`
+    ] as const;
+    }
+
+
+export const getListMySectionLeaderTasksQueryOptions = <TData = Awaited<ReturnType<typeof listMySectionLeaderTasks>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMySectionLeaderTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMySectionLeaderTasksQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMySectionLeaderTasks>>> = ({ signal }) => listMySectionLeaderTasks({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMySectionLeaderTasks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListMySectionLeaderTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listMySectionLeaderTasks>>>
+export type ListMySectionLeaderTasksQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List the caller's delegated section-assignment tasks
+ */
+
+export function useListMySectionLeaderTasks<TData = Awaited<ReturnType<typeof listMySectionLeaderTasks>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMySectionLeaderTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListMySectionLeaderTasksQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetSectionLeaderTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/section-leader/tasks/${taskId}`
+}
+
+/**
+ * @summary Get the scoped library and roster for one delegated task
+ */
+export const getSectionLeaderTask = async (taskId: string, options?: RequestInit): Promise<SectionLeaderTaskDetail> => {
+
+  return customFetch<SectionLeaderTaskDetail>(getGetSectionLeaderTaskUrl(taskId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSectionLeaderTaskQueryKey = (taskId: string,) => {
+    return [
+    `/api/section-leader/tasks/${taskId}`
+    ] as const;
+    }
+
+
+export const getGetSectionLeaderTaskQueryOptions = <TData = Awaited<ReturnType<typeof getSectionLeaderTask>>, TError = ErrorType<unknown>>(taskId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSectionLeaderTask>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSectionLeaderTaskQueryKey(taskId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSectionLeaderTask>>> = ({ signal }) => getSectionLeaderTask(taskId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSectionLeaderTask>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSectionLeaderTaskQueryResult = NonNullable<Awaited<ReturnType<typeof getSectionLeaderTask>>>
+export type GetSectionLeaderTaskQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the scoped library and roster for one delegated task
+ */
+
+export function useGetSectionLeaderTask<TData = Awaited<ReturnType<typeof getSectionLeaderTask>>, TError = ErrorType<unknown>>(
+ taskId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSectionLeaderTask>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSectionLeaderTaskQueryOptions(taskId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateSectionLeaderTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/section-leader/tasks/${taskId}`
+}
+
+/**
+ * @summary Director override, reassignment, revoke, or completion
+ */
+export const updateSectionLeaderTask = async (taskId: string,
+    sectionLeaderTaskUpdateInput: SectionLeaderTaskUpdateInput, options?: RequestInit): Promise<SectionLeaderTask> => {
+
+  return customFetch<SectionLeaderTask>(getUpdateSectionLeaderTaskUrl(taskId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(sectionLeaderTaskUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateSectionLeaderTaskMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSectionLeaderTask>>, TError,{taskId: string;data: BodyType<SectionLeaderTaskUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSectionLeaderTask>>, TError,{taskId: string;data: BodyType<SectionLeaderTaskUpdateInput>}, TContext> => {
+
+const mutationKey = ['updateSectionLeaderTask'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSectionLeaderTask>>, {taskId: string;data: BodyType<SectionLeaderTaskUpdateInput>}> = (props) => {
+          const {taskId,data} = props ?? {};
+
+          return  updateSectionLeaderTask(taskId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSectionLeaderTaskMutationResult = NonNullable<Awaited<ReturnType<typeof updateSectionLeaderTask>>>
+    export type UpdateSectionLeaderTaskMutationBody = BodyType<SectionLeaderTaskUpdateInput>
+    export type UpdateSectionLeaderTaskMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Director override, reassignment, revoke, or completion
+ */
+export const useUpdateSectionLeaderTask = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSectionLeaderTask>>, TError,{taskId: string;data: BodyType<SectionLeaderTaskUpdateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSectionLeaderTask>>,
+        TError,
+        {taskId: string;data: BodyType<SectionLeaderTaskUpdateInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateSectionLeaderTaskMutationOptions(options));
+    }
+
+export const getAssignDelegatedOfficialPartUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/section-leader/tasks/${taskId}/assignments`
+}
+
+/**
+ * @summary Assign or remove an official part within the delegated section only
+ */
+export const assignDelegatedOfficialPart = async (taskId: string,
+    delegatedPartAssignmentInput: DelegatedPartAssignmentInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getAssignDelegatedOfficialPartUrl(taskId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(delegatedPartAssignmentInput)
+  }
+);}
+
+
+
+
+
+export const getAssignDelegatedOfficialPartMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignDelegatedOfficialPart>>, TError,{taskId: string;data: BodyType<DelegatedPartAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assignDelegatedOfficialPart>>, TError,{taskId: string;data: BodyType<DelegatedPartAssignmentInput>}, TContext> => {
+
+const mutationKey = ['assignDelegatedOfficialPart'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assignDelegatedOfficialPart>>, {taskId: string;data: BodyType<DelegatedPartAssignmentInput>}> = (props) => {
+          const {taskId,data} = props ?? {};
+
+          return  assignDelegatedOfficialPart(taskId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssignDelegatedOfficialPartMutationResult = NonNullable<Awaited<ReturnType<typeof assignDelegatedOfficialPart>>>
+    export type AssignDelegatedOfficialPartMutationBody = BodyType<DelegatedPartAssignmentInput>
+    export type AssignDelegatedOfficialPartMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Assign or remove an official part within the delegated section only
+ */
+export const useAssignDelegatedOfficialPart = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignDelegatedOfficialPart>>, TError,{taskId: string;data: BodyType<DelegatedPartAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof assignDelegatedOfficialPart>>,
+        TError,
+        {taskId: string;data: BodyType<DelegatedPartAssignmentInput>},
+        TContext
+      > => {
+      return useMutation(getAssignDelegatedOfficialPartMutationOptions(options));
+    }
+
+export const getCompleteSectionLeaderTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/section-leader/tasks/${taskId}/complete`
+}
+
+/**
+ * @summary Mark the caller's active delegated task complete
+ */
+export const completeSectionLeaderTask = async (taskId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getCompleteSectionLeaderTaskUrl(taskId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteSectionLeaderTaskMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeSectionLeaderTask>>, TError,{taskId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeSectionLeaderTask>>, TError,{taskId: string}, TContext> => {
+
+const mutationKey = ['completeSectionLeaderTask'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeSectionLeaderTask>>, {taskId: string}> = (props) => {
+          const {taskId} = props ?? {};
+
+          return  completeSectionLeaderTask(taskId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteSectionLeaderTaskMutationResult = NonNullable<Awaited<ReturnType<typeof completeSectionLeaderTask>>>
+
+    export type CompleteSectionLeaderTaskMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Mark the caller's active delegated task complete
+ */
+export const useCompleteSectionLeaderTask = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeSectionLeaderTask>>, TError,{taskId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof completeSectionLeaderTask>>,
+        TError,
+        {taskId: string},
+        TContext
+      > => {
+      return useMutation(getCompleteSectionLeaderTaskMutationOptions(options));
     }
 
 export const getGetPieceActivityUrl = (pieceId: string,) => {

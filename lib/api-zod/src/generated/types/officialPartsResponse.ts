@@ -13,5 +13,6 @@ export interface OfficialPartsResponse {
   myAssignedPart: OfficialPart | null;
   conductorScore?: OfficialConductorScore | null;
   canManageOfficialParts: boolean;
+  canViewSectionLibrary: boolean;
   maxUploadBytes: number;
 }

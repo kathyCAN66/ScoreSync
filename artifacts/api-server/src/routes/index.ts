@@ -8,6 +8,7 @@ import concertsRouter from "./concerts.js";
 import piecesRouter from "./pieces.js";
 import annotationsRouter from "./annotations.js";
 import versionsRouter from "./versions.js";
+import sectionLeaderTasksRouter from "./section-leader-tasks.js";
 
 const router: IRouter = Router();
 
@@ -25,5 +26,6 @@ router.use(concertsRouter);
 router.use(piecesRouter);
 router.use(annotationsRouter);
 router.use(versionsRouter);
+router.use(sectionLeaderTasksRouter);
 
 export default router;

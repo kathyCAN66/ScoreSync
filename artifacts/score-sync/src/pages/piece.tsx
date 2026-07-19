@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
-import { useAssignOfficialPart, useCreateOfficialPart, useCreatePieceFile, useDeletePieceFile, useGetOfficialPartAssignmentRoster, useGetPiece, useListOfficialParts, useListPieceFiles, useReplaceOfficialConductorScore, useUnassignOfficialPart, useUpdatePiece, useDeletePiece } from '@workspace/api-client-react';
+import { useAssignOfficialPart, useCreateOfficialPart, useCreatePieceFile, useCreateSectionLeaderTask, useDeletePieceFile, useGetOfficialPartAssignmentRoster, useGetPiece, useListConcertParticipants, useListOfficialParts, useListPieceSectionLeaderTasks, useListPieceFiles, useReplaceOfficialConductorScore, useUnassignOfficialPart, useUpdatePiece, useUpdateSectionLeaderTask, useDeletePiece } from '@workspace/api-client-react';
 import { ArrowLeft, FileText, Upload, FileWarning, LoaderCircle, Trash2, Pencil, RefreshCw, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -34,12 +34,17 @@ export default function PieceViewer() {
   const { data: piece, isLoading: pieceLoading } = useGetPiece(id!);
   const { data: fileData, isLoading: filesLoading, isError: filesError, refetch } = useListPieceFiles(id!);
   const { data: officialData, refetch: refetchOfficial } = useListOfficialParts(id!);
+  const isDirector = Boolean(officialData?.canManageOfficialParts);
   const { data: assignmentData, refetch: refetchAssignments } = useGetOfficialPartAssignmentRoster(id!, { query: { enabled: Boolean(officialData?.canManageOfficialParts) } as any });
+  const { data: concertParticipants = [] } = useListConcertParticipants(piece?.concertId ?? '', { query: { enabled: Boolean(isDirector && piece?.concertId) } as any });
+  const { data: leaderTaskData, refetch: refetchLeaderTasks } = useListPieceSectionLeaderTasks(id!, { query: { enabled: isDirector } as any });
   const createFile = useCreatePieceFile();
   const createOfficialPart = useCreateOfficialPart();
   const replaceOfficialConductor = useReplaceOfficialConductorScore();
   const assignOfficialPart = useAssignOfficialPart();
   const unassignOfficialPart = useUnassignOfficialPart();
+  const createSectionLeaderTask = useCreateSectionLeaderTask();
+  const updateSectionLeaderTask = useUpdateSectionLeaderTask();
   const deleteFile = useDeletePieceFile();
   const updatePiece = useUpdatePiece(); const deletePiece = useDeletePiece();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -57,7 +62,6 @@ export default function PieceViewer() {
     [files, selectedId],
   );
   const displayedOfficialPart = officialData?.myAssignedPart ?? null;
-  const isDirector = Boolean(officialData?.canManageOfficialParts);
   const activeOfficialPart = useMemo(() => {
     if (activeViewer?.kind === 'official-part') return officialData?.parts.find(part => part.id === activeViewer.id) ?? null;
     return null;
@@ -65,7 +69,7 @@ export default function PieceViewer() {
   const activePersonalFile = activeViewer?.kind === 'personal' ? files.find(file => file.id === activeViewer.id) ?? null : null;
   const viewerFile = isDirector
     ? (activeViewer?.kind === 'conductor' ? officialData?.conductorScore ?? null : activeOfficialPart ?? activePersonalFile ?? null)
-    : (activePersonalFile ?? displayedOfficialPart);
+    : (activePersonalFile ?? activeOfficialPart ?? displayedOfficialPart);
 
   useEffect(() => {
     if (fileData?.canUploadConductorScore && uploadKind !== 'conductor_score' && !selectedFile) {
@@ -187,7 +191,8 @@ export default function PieceViewer() {
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {!isDirector && displayedOfficialPart && <button type="button" onClick={() => setActiveViewer({ kind: 'official-part', id: displayedOfficialPart.id })} className="w-full rounded-lg border border-primary bg-primary/5 p-3 text-left"><p className="text-xs font-semibold uppercase tracking-wide text-primary">My assigned part</p><p className="mt-1 text-sm font-medium">{displayedOfficialPart.instrument}{displayedOfficialPart.subtypeLabel ? ` · ${displayedOfficialPart.subtypeLabel}` : ''} · {displayedOfficialPart.partLabel}</p><p className="text-xs text-muted-foreground">v{displayedOfficialPart.versionNumber} · {formatPageCount(displayedOfficialPart.pageCount)}</p></button>}
-          {isDirector && officialData && <OfficialLibrary directorData={officialData} roster={assignmentData?.roster ?? []} activeViewer={activeViewer} onView={setActiveViewer} onAssign={async (membershipId, officialPartId) => { if (officialPartId) await assignOfficialPart.mutateAsync({ pieceId: id!, data: { membershipId, officialPartId } }); else await unassignOfficialPart.mutateAsync({ pieceId: id!, data: { membershipId } }); await Promise.all([refetchAssignments(), refetchOfficial()]); toast.success(officialPartId ? 'Official part assignment saved.' : 'Official part assignment removed.'); }} />}
+          {!isDirector && officialData?.canViewSectionLibrary && <section className="space-y-2 rounded-lg border p-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Section library</p><p className="text-xs text-muted-foreground">Official parts for your instrument section only.</p></div>{officialData.parts.map(part => <button key={part.id} type="button" onClick={() => setActiveViewer({ kind: 'official-part', id: part.id })} className={`w-full rounded border px-2 py-2 text-left text-sm ${activeViewer?.kind === 'official-part' && activeViewer.id === part.id ? 'border-primary bg-primary/5' : 'hover:bg-muted'}`}><span className="font-medium">{part.subtypeLabel ? `${part.subtypeLabel} · ` : ''}{part.partLabel}</span><span className="block truncate text-xs text-muted-foreground">{part.originalFilename} · v{part.versionNumber}</span></button>)}{officialData.parts.length === 0 && <p className="text-sm text-muted-foreground">No official parts are available for this concert section.</p>}</section>}
+          {isDirector && officialData && <OfficialLibrary directorData={officialData} roster={assignmentData?.roster ?? []} participants={concertParticipants} tasks={leaderTaskData?.tasks ?? []} activeViewer={activeViewer} onView={setActiveViewer} onAssign={async (membershipId, officialPartId) => { if (officialPartId) await assignOfficialPart.mutateAsync({ pieceId: id!, data: { membershipId, officialPartId } }); else await unassignOfficialPart.mutateAsync({ pieceId: id!, data: { membershipId } }); await Promise.all([refetchAssignments(), refetchOfficial()]); toast.success(officialPartId ? 'Official part assignment saved.' : 'Official part assignment removed.'); }} onDelegate={async (leaderMembershipId, instrument, dueAt) => { await createSectionLeaderTask.mutateAsync({ pieceId: id!, data: { leaderMembershipId, instrument, dueAt } }); await refetchLeaderTasks(); toast.success(`Delegated ${instrument} assignments.`); }} onUpdateDueDate={async (taskId, dueAt) => { await updateSectionLeaderTask.mutateAsync({ taskId, data: { dueAt } }); await refetchLeaderTasks(); toast.success(dueAt ? 'Due date updated.' : 'Due date cleared.'); }} />}
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground pt-2">Personal uploads</p>
           {files.map((file) => {
             const canDelete = fileData?.canUpload && (fileData.canUploadConductorScore || (file.fileKind === 'musician_part' && file.uploaderId === user?.id));
@@ -258,7 +263,10 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="h-full flex items-center justify-center"><div className="text-center p-12 max-w-md bg-background border rounded-xl shadow-sm"><FileWarning className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-50" /><h3 className="font-bold text-lg mb-2">{title}</h3><p className="text-sm text-muted-foreground">{detail}</p></div></div>;
 }
 
-function OfficialLibrary({ directorData, roster, activeViewer, onView, onAssign }: { directorData: any; roster: any[]; activeViewer: ActiveViewer; onView: (view: ActiveViewer) => void; onAssign: (membershipId: string, officialPartId: string) => Promise<void> }) {
+function OfficialLibrary({ directorData, roster, participants, tasks, activeViewer, onView, onAssign, onDelegate, onUpdateDueDate }: { directorData: any; roster: any[]; participants: any[]; tasks: any[]; activeViewer: ActiveViewer; onView: (view: ActiveViewer) => void; onAssign: (membershipId: string, officialPartId: string) => Promise<void>; onDelegate: (leaderMembershipId: string, instrument: string, dueAt: string | null) => Promise<void>; onUpdateDueDate: (taskId: string, dueAt: string | null) => Promise<void> }) {
+  const [leaderId, setLeaderId] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const leader = participants.find((participant: any) => participant.membershipId === leaderId);
   return <section className="space-y-3 rounded-lg border p-3">
     <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Official library</p><p className="text-xs text-muted-foreground">Director-only sources and participant assignments.</p></div>
     <div className="space-y-1">
@@ -267,7 +275,15 @@ function OfficialLibrary({ directorData, roster, activeViewer, onView, onAssign 
       {!directorData.conductorScore && directorData.parts.length === 0 && <p className="text-sm text-muted-foreground">No official sources yet.</p>}
     </div>
     <div className="border-t pt-3 space-y-2"><Button type="button" size="sm" variant={activeViewer?.kind === 'roster' ? 'default' : 'outline'} className="w-full" onClick={() => onView({ kind: 'roster' })}><Users className="mr-1 h-4 w-4" /> Assignment roster</Button>{activeViewer?.kind === 'roster' && <DirectorAssignmentControls roster={roster} parts={directorData.parts} onAssign={onAssign} />}</div>
+    <div className="border-t pt-3 space-y-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Delegate section assignments</p><select className="h-8 w-full rounded border bg-background px-2 text-xs" value={leaderId} onChange={event => setLeaderId(event.target.value)}><option value="">Choose a participating section leader</option>{participants.filter((participant: any) => participant.leadershipTitle === 'section_leader' && participant.mainInstrument).map((participant: any) => <option key={participant.membershipId} value={participant.membershipId}>{participant.name} · {participant.mainInstrument}</option>)}</select><label className="block text-xs text-muted-foreground">Optional due date<Input className="mt-1" type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} /></label><Button type="button" size="sm" variant="outline" className="w-full" disabled={!leader} onClick={() => { if (leader) void onDelegate(leader.membershipId, leader.mainInstrument, dueDate ? `${dueDate}T12:00:00.000Z` : null); }}>Delegate this section</Button></div>
+    {tasks.length > 0 && <div className="border-t pt-3 space-y-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Delegated tasks</p>{tasks.map((task: any) => <TaskDueDateEditor key={task.id} task={task} onSave={onUpdateDueDate} />)}</div>}
   </section>;
+}
+
+function TaskDueDateEditor({ task, onSave }: { task: any; onSave: (taskId: string, dueAt: string | null) => Promise<void> }) {
+  const [dueDate, setDueDate] = useState(task.dueAt ? task.dueAt.slice(0, 10) : '');
+  const overdue = Boolean(task.dueAt && (task.status === 'pending' || task.status === 'in_progress') && new Date(task.dueAt).getTime() < Date.now());
+  return <div className="rounded border p-2 text-xs"><p className="font-medium">{task.instrument} · {task.leaderName} <span className="text-muted-foreground">({task.status})</span></p><div className="mt-2 flex gap-2"><Input type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} /><Button type="button" size="sm" variant="outline" onClick={() => void onSave(task.id, dueDate ? `${dueDate}T12:00:00.000Z` : null)}>Save</Button></div><p className={`mt-1 ${overdue ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>{overdue ? 'Overdue' : dueDate ? `Due ${new Date(`${dueDate}T12:00:00`).toLocaleDateString()}` : 'No due date'}</p></div>;
 }
 
 function DirectorAssignmentControls({ roster, parts, onAssign }: { roster: any[]; parts: any[]; onAssign: (membershipId: string, officialPartId: string) => Promise<void> }) {

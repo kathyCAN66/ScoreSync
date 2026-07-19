@@ -117,6 +117,23 @@ export const officialPartAssignments = pgTable("official_part_assignments", {
   index("official_part_assignments_part_idx").on(table.officialPartId),
 ]);
 
+/** Delegated section assignment work. It references official sources instead of copying PDFs. */
+export const sectionLeaderAssignmentTasks = pgTable("section_leader_assignment_tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  concertId: uuid("concert_id").notNull().references(() => concerts.id, { onDelete: "cascade" }),
+  pieceId: uuid("piece_id").notNull().references(() => pieces.id, { onDelete: "cascade" }),
+  instrument: text("instrument").notNull(),
+  leaderMembershipId: uuid("leader_membership_id").notNull().references(() => ensembleMemberships.id),
+  delegatedBy: uuid("delegated_by").notNull().references(() => profiles.id),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  leaderSeenAt: timestamp("leader_seen_at", { withTimezone: true }),
+  status: text("status").notNull().default("pending"),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  ...timestamps,
+}, (table) => [
+  index("section_leader_assignment_tasks_leader_idx").on(table.leaderMembershipId, table.status, table.dueAt),
+]);
+
 export const activityEvents = pgTable("activity_events", {
   id: uuid("id").defaultRandom().primaryKey(),
   ensembleId: uuid("ensemble_id").notNull().references(() => ensembles.id, { onDelete: "cascade" }),

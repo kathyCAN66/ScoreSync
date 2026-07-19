@@ -1150,6 +1150,7 @@ export const ListOfficialPartsResponse = zod.object({
   "signedUrl": zod.string()
 }),zod.null()]).optional(),
   "canManageOfficialParts": zod.boolean(),
+  "canViewSectionLibrary": zod.boolean(),
   "maxUploadBytes": zod.number()
 })
 
@@ -1312,6 +1313,201 @@ export const UnassignOfficialPartBody = zod.object({
 })
 
 export const UnassignOfficialPartResponse = zod.void()
+
+
+/**
+ * @summary List a director's delegated section tasks for this piece
+ */
+export const ListPieceSectionLeaderTasksParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const listPieceSectionLeaderTasksResponseUnreadCountMin = 0;
+
+
+
+export const ListPieceSectionLeaderTasksResponse = zod.object({
+  "tasks": zod.array(zod.object({
+  "id": zod.string(),
+  "concertId": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "leaderMembershipId": zod.string(),
+  "leaderName": zod.string(),
+  "concertTitle": zod.string(),
+  "pieceTitle": zod.string(),
+  "dueAt": zod.coerce.date().nullish(),
+  "status": zod.enum(['pending', 'in_progress', 'completed', 'revoked']),
+  "completedAt": zod.coerce.date().nullish(),
+  "leaderSeenAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "unreadCount": zod.number().min(listPieceSectionLeaderTasksResponseUnreadCountMin)
+})
+
+
+/**
+ * @summary Delegate one instrument section's assignments to its section leader
+ */
+export const CreateSectionLeaderTaskParams = zod.object({
+  "pieceId": zod.coerce.string()
+})
+
+export const createSectionLeaderTaskBodyInstrumentMax = 120;
+
+
+
+export const CreateSectionLeaderTaskBody = zod.object({
+  "leaderMembershipId": zod.string(),
+  "instrument": zod.string().min(1).max(createSectionLeaderTaskBodyInstrumentMax),
+  "dueAt": zod.coerce.date().nullish()
+})
+
+export const CreateSectionLeaderTaskResponse = zod.object({
+  "id": zod.string(),
+  "concertId": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "leaderMembershipId": zod.string(),
+  "leaderName": zod.string(),
+  "concertTitle": zod.string(),
+  "pieceTitle": zod.string(),
+  "dueAt": zod.coerce.date().nullish(),
+  "status": zod.enum(['pending', 'in_progress', 'completed', 'revoked']),
+  "completedAt": zod.coerce.date().nullish(),
+  "leaderSeenAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List the caller's delegated section-assignment tasks
+ */
+export const listMySectionLeaderTasksResponseUnreadCountMin = 0;
+
+
+
+export const ListMySectionLeaderTasksResponse = zod.object({
+  "tasks": zod.array(zod.object({
+  "id": zod.string(),
+  "concertId": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "leaderMembershipId": zod.string(),
+  "leaderName": zod.string(),
+  "concertTitle": zod.string(),
+  "pieceTitle": zod.string(),
+  "dueAt": zod.coerce.date().nullish(),
+  "status": zod.enum(['pending', 'in_progress', 'completed', 'revoked']),
+  "completedAt": zod.coerce.date().nullish(),
+  "leaderSeenAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "unreadCount": zod.number().min(listMySectionLeaderTasksResponseUnreadCountMin)
+})
+
+
+/**
+ * @summary Get the scoped library and roster for one delegated task
+ */
+export const GetSectionLeaderTaskParams = zod.object({
+  "taskId": zod.coerce.string()
+})
+
+
+
+
+
+export const GetSectionLeaderTaskResponse = zod.object({
+  "task": zod.object({
+  "id": zod.string(),
+  "concertId": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "leaderMembershipId": zod.string(),
+  "leaderName": zod.string(),
+  "concertTitle": zod.string(),
+  "pieceTitle": zod.string(),
+  "dueAt": zod.coerce.date().nullish(),
+  "status": zod.enum(['pending', 'in_progress', 'completed', 'revoked']),
+  "completedAt": zod.coerce.date().nullish(),
+  "leaderSeenAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}),
+  "parts": zod.array(zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "subtypeLabel": zod.string().nullish(),
+  "partLabel": zod.string(),
+  "originalFilename": zod.string(),
+  "uploadedAt": zod.coerce.date(),
+  "versionNumber": zod.number().min(1),
+  "pageCount": zod.number().min(1),
+  "signedUrl": zod.string()
+})),
+  "roster": zod.array(zod.object({
+  "membershipId": zod.string(),
+  "musicianName": zod.string(),
+  "ensembleInstrument": zod.string().nullable(),
+  "assignedOfficialPartId": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Director override, reassignment, revoke, or completion
+ */
+export const UpdateSectionLeaderTaskParams = zod.object({
+  "taskId": zod.coerce.string()
+})
+
+export const UpdateSectionLeaderTaskBody = zod.object({
+  "leaderMembershipId": zod.string().optional(),
+  "dueAt": zod.coerce.date().nullish(),
+  "status": zod.enum(['pending', 'in_progress', 'completed', 'revoked']).optional()
+})
+
+export const UpdateSectionLeaderTaskResponse = zod.object({
+  "id": zod.string(),
+  "concertId": zod.string(),
+  "pieceId": zod.string(),
+  "instrument": zod.string(),
+  "leaderMembershipId": zod.string(),
+  "leaderName": zod.string(),
+  "concertTitle": zod.string(),
+  "pieceTitle": zod.string(),
+  "dueAt": zod.coerce.date().nullish(),
+  "status": zod.enum(['pending', 'in_progress', 'completed', 'revoked']),
+  "completedAt": zod.coerce.date().nullish(),
+  "leaderSeenAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Assign or remove an official part within the delegated section only
+ */
+export const AssignDelegatedOfficialPartParams = zod.object({
+  "taskId": zod.coerce.string()
+})
+
+export const AssignDelegatedOfficialPartBody = zod.object({
+  "membershipId": zod.string(),
+  "officialPartId": zod.string().nullable()
+})
+
+export const AssignDelegatedOfficialPartResponse = zod.void()
+
+
+/**
+ * @summary Mark the caller's active delegated task complete
+ */
+export const CompleteSectionLeaderTaskParams = zod.object({
+  "taskId": zod.coerce.string()
+})
+
+export const CompleteSectionLeaderTaskResponse = zod.void()
 
 
 /**
