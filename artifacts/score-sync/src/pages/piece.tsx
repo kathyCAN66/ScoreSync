@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { OfficialPartAnnotationViewer } from '@/components/official-part-annotation-viewer';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -225,6 +226,8 @@ export default function PieceViewer() {
             <EmptyState title="Couldn’t load files" detail="Refresh the page and try again." />
           ) : isDirector && activeViewer?.kind === 'roster' ? (
             <AssignmentRosterPanel roster={assignmentData?.roster ?? []} />
+          ) : activeOfficialPart ? (
+            <OfficialPartAnnotationViewer pieceId={id!} part={activeOfficialPart} userId={user?.id} isDirector={isDirector} isSectionLeader={Boolean(officialData?.canViewSectionLibrary)} assignedPartId={displayedOfficialPart?.id} />
           ) : viewerFile ? (
             <iframe title={viewerFile.originalFilename} src={viewerFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
           ) : (

@@ -19,7 +19,7 @@ tags:
   - name: pieces
     description: Musical piece management
   - name: annotations
-    description: Piece annotations (placeholder)
+    description: Official-part PDF annotations
   - name: versions
     description: Piece version history (placeholder)
 
@@ -1060,12 +1060,12 @@ paths:
                 items:
                   $ref: "#/components/schemas/ActivityItem"
 
-  # ── ANNOTATIONS (placeholder) ─────────────────────────────────────────────
+  # ── ANNOTATIONS ───────────────────────────────────────────────────────────
   /pieces/{pieceId}/annotations:
     get:
       operationId: listAnnotations
       tags: [annotations]
-      summary: List annotations for a piece (placeholder)
+      summary: List annotations the caller may view for a piece
       parameters:
         - name: pieceId
           in: path
@@ -1085,7 +1085,7 @@ paths:
     post:
       operationId: createAnnotation
       tags: [annotations]
-      summary: Add an annotation to a piece (placeholder)
+      summary: Add an annotation to an exact official-part PDF version
       parameters:
         - name: pieceId
           in: path
@@ -1105,6 +1105,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Annotation"
+
+  /pieces/{pieceId}/annotations/{annotationId}:
+    put:
+      operationId: updateAnnotation
+      tags: [annotations]
+      summary: Update an annotation the caller may manage
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: annotationId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnotationInput"
+      responses:
+        "200":
+          description: Updated annotation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Annotation"
+    delete:
+      operationId: deleteAnnotation
+      tags: [annotations]
+      summary: Delete an annotation the caller may manage
+      parameters:
+        - name: pieceId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: annotationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Deleted
 
   # ── VERSIONS (placeholder) ────────────────────────────────────────────────
   /pieces/{pieceId}/versions:
@@ -2002,50 +2046,74 @@ components:
     # ── Annotations ──
     Annotation:
       type: object
-      required: [id, pieceId, pageNumber, x, y, type, content, authorName, createdAt]
+      required: [id, pieceId, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, createdAt, updatedAt]
       properties:
         id:
           type: string
         pieceId:
           type: string
+        officialPartId:
+          type: string
+        officialPartVersion:
+          type: integer
         pageNumber:
           type: integer
         x:
           type: number
         y:
           type: number
+        measureNumber:
+          type: integer
         type:
           type: string
-          enum: [note, highlight, fingering, dynamic, rehearsal_mark]
-        content:
+          enum: [text, symbol]
+        value:
+          type: string
+        color:
+          type: string
+        visibility:
+          type: string
+          enum: [personal, shared]
+        authorId:
           type: string
         authorName:
           type: string
-        authorAvatarUrl:
-          type: ["string", "null"]
-        color:
-          type: ["string", "null"]
+        authorRole:
+          type: string
+          enum: [director, section_leader, musician]
         createdAt:
+          type: string
+          format: date-time
+        updatedAt:
           type: string
           format: date-time
 
     AnnotationInput:
       type: object
-      required: [pageNumber, x, y, type, content]
+      required: [officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility]
       properties:
+        officialPartId:
+          type: string
+        officialPartVersion:
+          type: integer
         pageNumber:
           type: integer
         x:
           type: number
         y:
           type: number
+        measureNumber:
+          type: integer
         type:
           type: string
-          enum: [note, highlight, fingering, dynamic, rehearsal_mark]
-        content:
+          enum: [text, symbol]
+        value:
           type: string
         color:
           type: string
+        visibility:
+          type: string
+          enum: [personal, shared]
 
     # ── Versions ──
     PieceVersion:

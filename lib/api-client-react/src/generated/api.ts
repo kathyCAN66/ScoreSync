@@ -5290,7 +5290,7 @@ export const getListAnnotationsUrl = (pieceId: string,) => {
 }
 
 /**
- * @summary List annotations for a piece (placeholder)
+ * @summary List annotations the caller may view for a piece
  */
 export const listAnnotations = async (pieceId: string, options?: RequestInit): Promise<Annotation[]> => {
 
@@ -5337,7 +5337,7 @@ export type ListAnnotationsQueryError = ErrorType<unknown>
 
 
 /**
- * @summary List annotations for a piece (placeholder)
+ * @summary List annotations the caller may view for a piece
  */
 
 export function useListAnnotations<TData = Awaited<ReturnType<typeof listAnnotations>>, TError = ErrorType<unknown>>(
@@ -5367,7 +5367,7 @@ export const getCreateAnnotationUrl = (pieceId: string,) => {
 }
 
 /**
- * @summary Add an annotation to a piece (placeholder)
+ * @summary Add an annotation to an exact official-part PDF version
  */
 export const createAnnotation = async (pieceId: string,
     annotationInput: AnnotationInput, options?: RequestInit): Promise<Annotation> => {
@@ -5417,7 +5417,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateAnnotationMutationError = ErrorType<unknown>
 
     /**
- * @summary Add an annotation to a piece (placeholder)
+ * @summary Add an annotation to an exact official-part PDF version
  */
 export const useCreateAnnotation = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnotation>>, TError,{pieceId: string;data: BodyType<AnnotationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -5428,6 +5428,153 @@ export const useCreateAnnotation = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateAnnotationMutationOptions(options));
+    }
+
+export const getUpdateAnnotationUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}`
+}
+
+/**
+ * @summary Update an annotation the caller may manage
+ */
+export const updateAnnotation = async (pieceId: string,
+    annotationId: string,
+    annotationInput: AnnotationInput, options?: RequestInit): Promise<Annotation> => {
+
+  return customFetch<Annotation>(getUpdateAnnotationUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAnnotationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnotation>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAnnotation>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationInput>}, TContext> => {
+
+const mutationKey = ['updateAnnotation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAnnotation>>, {pieceId: string;annotationId: string;data: BodyType<AnnotationInput>}> = (props) => {
+          const {pieceId,annotationId,data} = props ?? {};
+
+          return  updateAnnotation(pieceId,annotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAnnotationMutationResult = NonNullable<Awaited<ReturnType<typeof updateAnnotation>>>
+    export type UpdateAnnotationMutationBody = BodyType<AnnotationInput>
+    export type UpdateAnnotationMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update an annotation the caller may manage
+ */
+export const useUpdateAnnotation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnotation>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAnnotation>>,
+        TError,
+        {pieceId: string;annotationId: string;data: BodyType<AnnotationInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateAnnotationMutationOptions(options));
+    }
+
+export const getDeleteAnnotationUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}`
+}
+
+/**
+ * @summary Delete an annotation the caller may manage
+ */
+export const deleteAnnotation = async (pieceId: string,
+    annotationId: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteAnnotationUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAnnotationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotation>>, TError,{pieceId: string;annotationId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotation>>, TError,{pieceId: string;annotationId: string}, TContext> => {
+
+const mutationKey = ['deleteAnnotation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAnnotation>>, {pieceId: string;annotationId: string}> = (props) => {
+          const {pieceId,annotationId} = props ?? {};
+
+          return  deleteAnnotation(pieceId,annotationId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAnnotationMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAnnotation>>>
+
+    export type DeleteAnnotationMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an annotation the caller may manage
+ */
+export const useDeleteAnnotation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotation>>, TError,{pieceId: string;annotationId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAnnotation>>,
+        TError,
+        {pieceId: string;annotationId: string},
+        TContext
+      > => {
+      return useMutation(getDeleteAnnotationMutationOptions(options));
     }
 
 export const getListVersionsUrl = (pieceId: string,) => {

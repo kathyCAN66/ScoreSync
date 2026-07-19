@@ -5,20 +5,26 @@
  * ScoreSync API — Google Drive for sheet music
  * OpenAPI spec version: 0.1.0
  */
+import type { AnnotationAuthorRole } from './annotationAuthorRole';
 import type { AnnotationType } from './annotationType';
+import type { AnnotationVisibility } from './annotationVisibility';
 
 export interface Annotation {
   id: string;
   pieceId: string;
+  officialPartId: string;
+  officialPartVersion: number;
   pageNumber: number;
   x: number;
   y: number;
+  measureNumber: number;
   type: AnnotationType;
-  content: string;
+  value: string;
+  color: string;
+  visibility: AnnotationVisibility;
+  authorId: string;
   authorName: string;
-  /** @nullable */
-  authorAvatarUrl?: string | null;
-  /** @nullable */
-  color?: string | null;
+  authorRole: AnnotationAuthorRole;
   createdAt: Date;
+  updatedAt: Date;
 }

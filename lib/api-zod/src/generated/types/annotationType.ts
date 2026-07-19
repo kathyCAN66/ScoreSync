@@ -10,9 +10,6 @@ export type AnnotationType = typeof AnnotationType[keyof typeof AnnotationType];
 
 
 export const AnnotationType = {
-  note: 'note',
-  highlight: 'highlight',
-  fingering: 'fingering',
-  dynamic: 'dynamic',
-  rehearsal_mark: 'rehearsal_mark',
+  text: 'text',
+  symbol: 'symbol',
 } as const;

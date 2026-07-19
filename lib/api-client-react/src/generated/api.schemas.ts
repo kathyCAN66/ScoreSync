@@ -830,47 +830,74 @@ export type AnnotationType = typeof AnnotationType[keyof typeof AnnotationType];
 
 
 export const AnnotationType = {
-  note: 'note',
-  highlight: 'highlight',
-  fingering: 'fingering',
-  dynamic: 'dynamic',
-  rehearsal_mark: 'rehearsal_mark',
+  text: 'text',
+  symbol: 'symbol',
+} as const;
+
+export type AnnotationVisibility = typeof AnnotationVisibility[keyof typeof AnnotationVisibility];
+
+
+export const AnnotationVisibility = {
+  personal: 'personal',
+  shared: 'shared',
+} as const;
+
+export type AnnotationAuthorRole = typeof AnnotationAuthorRole[keyof typeof AnnotationAuthorRole];
+
+
+export const AnnotationAuthorRole = {
+  director: 'director',
+  section_leader: 'section_leader',
+  musician: 'musician',
 } as const;
 
 export interface Annotation {
   id: string;
   pieceId: string;
+  officialPartId: string;
+  officialPartVersion: number;
   pageNumber: number;
   x: number;
   y: number;
+  measureNumber: number;
   type: AnnotationType;
-  content: string;
+  value: string;
+  color: string;
+  visibility: AnnotationVisibility;
+  authorId: string;
   authorName: string;
-  /** @nullable */
-  authorAvatarUrl?: string | null;
-  /** @nullable */
-  color?: string | null;
+  authorRole: AnnotationAuthorRole;
   createdAt: string;
+  updatedAt: string;
 }
 
 export type AnnotationInputType = typeof AnnotationInputType[keyof typeof AnnotationInputType];
 
 
 export const AnnotationInputType = {
-  note: 'note',
-  highlight: 'highlight',
-  fingering: 'fingering',
-  dynamic: 'dynamic',
-  rehearsal_mark: 'rehearsal_mark',
+  text: 'text',
+  symbol: 'symbol',
+} as const;
+
+export type AnnotationInputVisibility = typeof AnnotationInputVisibility[keyof typeof AnnotationInputVisibility];
+
+
+export const AnnotationInputVisibility = {
+  personal: 'personal',
+  shared: 'shared',
 } as const;
 
 export interface AnnotationInput {
+  officialPartId: string;
+  officialPartVersion: number;
   pageNumber: number;
   x: number;
   y: number;
+  measureNumber: number;
   type: AnnotationInputType;
-  content: string;
-  color?: string;
+  value: string;
+  color: string;
+  visibility: AnnotationInputVisibility;
 }
 
 export interface PieceVersion {

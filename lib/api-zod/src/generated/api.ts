@@ -1538,7 +1538,7 @@ export const GetPieceActivityResponse = zod.array(GetPieceActivityResponseItem)
 
 
 /**
- * @summary List annotations for a piece (placeholder)
+ * @summary List annotations the caller may view for a piece
  */
 export const ListAnnotationsParams = zod.object({
   "pieceId": zod.coerce.string()
@@ -1547,48 +1547,117 @@ export const ListAnnotationsParams = zod.object({
 export const ListAnnotationsResponseItem = zod.object({
   "id": zod.string(),
   "pieceId": zod.string(),
+  "officialPartId": zod.string(),
+  "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
   "y": zod.number(),
-  "type": zod.enum(['note', 'highlight', 'fingering', 'dynamic', 'rehearsal_mark']),
-  "content": zod.string(),
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared']),
+  "authorId": zod.string(),
   "authorName": zod.string(),
-  "authorAvatarUrl": zod.string().nullish(),
-  "color": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
 })
 export const ListAnnotationsResponse = zod.array(ListAnnotationsResponseItem)
 
 
 /**
- * @summary Add an annotation to a piece (placeholder)
+ * @summary Add an annotation to an exact official-part PDF version
  */
 export const CreateAnnotationParams = zod.object({
   "pieceId": zod.coerce.string()
 })
 
 export const CreateAnnotationBody = zod.object({
+  "officialPartId": zod.string(),
+  "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
   "y": zod.number(),
-  "type": zod.enum(['note', 'highlight', 'fingering', 'dynamic', 'rehearsal_mark']),
-  "content": zod.string(),
-  "color": zod.string().optional()
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared'])
 })
 
 export const CreateAnnotationResponse = zod.object({
   "id": zod.string(),
   "pieceId": zod.string(),
+  "officialPartId": zod.string(),
+  "officialPartVersion": zod.number(),
   "pageNumber": zod.number(),
   "x": zod.number(),
   "y": zod.number(),
-  "type": zod.enum(['note', 'highlight', 'fingering', 'dynamic', 'rehearsal_mark']),
-  "content": zod.string(),
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared']),
+  "authorId": zod.string(),
   "authorName": zod.string(),
-  "authorAvatarUrl": zod.string().nullish(),
-  "color": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
 })
+
+
+/**
+ * @summary Update an annotation the caller may manage
+ */
+export const UpdateAnnotationParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "annotationId": zod.coerce.string()
+})
+
+export const UpdateAnnotationBody = zod.object({
+  "officialPartId": zod.string(),
+  "officialPartVersion": zod.number(),
+  "pageNumber": zod.number(),
+  "x": zod.number(),
+  "y": zod.number(),
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared'])
+})
+
+export const UpdateAnnotationResponse = zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "officialPartId": zod.string(),
+  "officialPartVersion": zod.number(),
+  "pageNumber": zod.number(),
+  "x": zod.number(),
+  "y": zod.number(),
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared']),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete an annotation the caller may manage
+ */
+export const DeleteAnnotationParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "annotationId": zod.coerce.string()
+})
+
+export const DeleteAnnotationResponse = zod.void()
 
 
 /**

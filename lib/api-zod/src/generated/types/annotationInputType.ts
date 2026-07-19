@@ -10,9 +10,6 @@ export type AnnotationInputType = typeof AnnotationInputType[keyof typeof Annota
 
 
 export const AnnotationInputType = {
-  note: 'note',
-  highlight: 'highlight',
-  fingering: 'fingering',
-  dynamic: 'dynamic',
-  rehearsal_mark: 'rehearsal_mark',
+  text: 'text',
+  symbol: 'symbol',
 } as const;

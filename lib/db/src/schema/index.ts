@@ -1,4 +1,4 @@
-import { boolean, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, doublePrecision, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -115,6 +115,28 @@ export const officialPartAssignments = pgTable("official_part_assignments", {
 }, (table) => [
   uniqueIndex("official_part_assignments_piece_membership_key").on(table.pieceId, table.membershipId),
   index("official_part_assignments_part_idx").on(table.officialPartId),
+]);
+
+/** Immutable PDF target plus normalized page location for the annotation MVP. */
+export const officialPartAnnotations = pgTable("official_part_annotations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  pieceId: uuid("piece_id").notNull().references(() => pieces.id, { onDelete: "cascade" }),
+  officialPartId: uuid("official_part_id").notNull().references(() => officialPieceParts.id, { onDelete: "cascade" }),
+  officialPartVersion: integer("official_part_version").notNull(),
+  pageNumber: integer("page_number").notNull(),
+  normalizedX: doublePrecision("normalized_x").notNull(),
+  normalizedY: doublePrecision("normalized_y").notNull(),
+  measureNumber: integer("measure_number").notNull(),
+  annotationType: text("annotation_type").notNull(),
+  annotationValue: text("annotation_value").notNull(),
+  color: text("color").notNull(),
+  visibility: text("visibility").notNull(),
+  authorId: uuid("author_id").notNull().references(() => profiles.id),
+  authorRole: text("author_role").notNull(),
+  ...timestamps,
+}, (table) => [
+  index("official_part_annotations_piece_sort_idx").on(table.pieceId, table.measureNumber, table.pageNumber, table.createdAt),
+  index("official_part_annotations_part_version_idx").on(table.officialPartId, table.officialPartVersion, table.pageNumber),
 ]);
 
 /** Delegated section assignment work. It references official sources instead of copying PDFs. */

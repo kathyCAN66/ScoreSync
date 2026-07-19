@@ -6,12 +6,17 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AnnotationInputType } from './annotationInputType';
+import type { AnnotationInputVisibility } from './annotationInputVisibility';
 
 export interface AnnotationInput {
+  officialPartId: string;
+  officialPartVersion: number;
   pageNumber: number;
   x: number;
   y: number;
+  measureNumber: number;
   type: AnnotationInputType;
-  content: string;
-  color?: string;
+  value: string;
+  color: string;
+  visibility: AnnotationInputVisibility;
 }
