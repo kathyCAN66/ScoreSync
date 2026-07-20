@@ -338,11 +338,16 @@ router.get("/pieces/:pieceId/official-parts", async (req, res) => {
     if (!membership) { res.status(404).json({ error: "Piece not found" }); return; }
     const supabase = requestSupabase(req);
     const isDirector = membership.role === "director";
-    const { data: visibleParts, error } = await supabase.from("official_piece_parts")
-      .select("id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, uploaded_at, version_number, page_count")
-      .eq("piece_id", result.piece.id).order("instrument").order("part_label");
+    // This RPC is the single database authorization path for the official
+    // library. It returns every eligible part row by ID: all for directors,
+    // all same-instrument rows for section leaders, and only the assigned row
+    // for normal musicians.
+    const { data: visibleParts, error } = await supabase.rpc(
+      "list_accessible_official_piece_parts",
+      { target_piece_id: result.piece.id },
+    );
     if (error) throw error;
-    const parts = await Promise.all((visibleParts ?? []).map(async (part) => toOfficialPart(part, await createSignedFileUrl(req, part.storage_path))));
+    const parts = await Promise.all((visibleParts ?? []).map(async (part: any) => toOfficialPart(part, await createSignedFileUrl(req, part.storage_path))));
     let conductorScore: Record<string, unknown> | null = null;
     if (isDirector) {
       const { data: score, error: scoreError } = await supabase.from("official_conductor_scores")
@@ -356,11 +361,17 @@ router.get("/pieces/:pieceId/official-parts", async (req, res) => {
     if (assignmentError) throw assignmentError;
     const myAssignmentId = (ownAssignment ?? []).find((assignment: any) => assignment.ensemble_memberships?.user_id === req.user!.id)?.official_part_id ?? null;
     const { data: memberDetail, error: memberError } = await supabase.from("ensemble_memberships")
-      .select("role, leadership_title").eq("ensemble_id", result.ensembleId).eq("user_id", req.user!.id).maybeSingle();
+      .select("role, leadership_title, main_instrument").eq("ensemble_id", result.ensembleId).eq("user_id", req.user!.id).maybeSingle();
     if (memberError) throw memberError;
-    // RLS limits section leaders to the exact instrument and concert/task scope.
-    // Keep the assigned part explicit so library ordering can never change it.
-    res.json({ parts, myAssignedPart: isDirector ? null : (parts.find((part) => part.id === myAssignmentId) ?? null), conductorScore, canManageOfficialParts: isDirector && !result.archived, canViewSectionLibrary: !isDirector && memberDetail?.leadership_title === "section_leader", maxUploadBytes: MAX_PDF_BYTES });
+    const sectionInstrument = memberDetail?.main_instrument?.trim().toLowerCase();
+    const canViewSectionLibrary = !isDirector
+      && memberDetail?.role === "musician"
+      && memberDetail?.leadership_title === "section_leader"
+      && Boolean(sectionInstrument)
+      && (visibleParts ?? []).some((part: any) => part.instrument.trim().toLowerCase() === sectionInstrument);
+    // RLS limits section leaders to their own ensemble instrument. Keep the
+    // assigned part explicit so library ordering can never change it.
+    res.json({ parts, myAssignedPart: isDirector ? null : (parts.find((part) => part.id === myAssignmentId) ?? null), conductorScore, canManageOfficialParts: isDirector && !result.archived, canViewSectionLibrary, maxUploadBytes: MAX_PDF_BYTES });
   } catch (error) { sendDatabaseError(res, error); }
 });
 

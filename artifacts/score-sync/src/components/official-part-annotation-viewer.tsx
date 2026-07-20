@@ -8,6 +8,7 @@ import {
   useGetAnnotationTargets,
   useListAnnotations,
   usePublishAnnotations,
+  useReviewAnnotationSuggestion,
   useCreateAnnotationGlobalPlacement,
   useUpdateAnnotation,
   useUpdateAnnotationPreferences,
@@ -109,6 +110,7 @@ const NORMALIZED_PERSONAL_COLORS: Record<string, string> = {
   "#fbcfe8": "#be185d",
 };
 const OTHER_PERSONAL_COLOR = "#52525b";
+const PENDING_SUGGESTION_COLOR = "#b45309";
 
 export function OfficialPartAnnotationViewer({
   pieceId,
@@ -135,10 +137,11 @@ export function OfficialPartAnnotationViewer({
   const canPersonal =
     isDirector || (isPart && (isSectionLeader || assignedPartId === target.id));
   const canShared = isDirector || (isPart && isSectionLeader);
+  const canSuggest = !isDirector && !isSectionLeader && isPart && assignedPartId === target.id;
   const [interactionMode, setInteractionMode] = useState<"view" | "annotate">(
     "view",
   );
-  const [newVisibility, setNewVisibility] = useState<"personal" | "shared">(
+  const [newVisibility, setNewVisibility] = useState<"personal" | "shared" | "suggested">(
     isDirector ? "shared" : "personal",
   );
   const [filters, setFilters] = useState<VisibilityFilters>(defaultFilters);
@@ -176,6 +179,7 @@ export function OfficialPartAnnotationViewer({
   const addAnnotationTargets = useAddAnnotationTargets();
   const deleteAnnotationTarget = useDeleteAnnotationTarget();
   const createAnnotationGlobalPlacement = useCreateAnnotationGlobalPlacement();
+  const reviewAnnotationSuggestion = useReviewAnnotationSuggestion();
   const { data: annotationTargets, refetch: refetchAnnotationTargets } = useGetAnnotationTargets(
     pieceId,
     shareAnnotationId ?? "",
@@ -224,6 +228,7 @@ export function OfficialPartAnnotationViewer({
           ?.sourcePartLabel
       : undefined;
   const matchesFilter = (note: (typeof annotations)[number]) => {
+    if (note.visibility === "suggested") return true;
     if (note.visibility === "personal")
       return note.authorId === userId
         ? filters.myPersonal
@@ -249,6 +254,9 @@ export function OfficialPartAnnotationViewer({
       canShared && note.authorId === userId && note.visibility === "shared",
   );
   const displayColor = (note: Annotation) => {
+    if (note.visibility === "suggested") return PENDING_SUGGESTION_COLOR;
+    if (note.approverRole === "director") return DIRECTOR_SHARED_COLOR;
+    if (note.approverRole === "section_leader") return SECTION_LEADER_SHARED_COLOR;
     if (note.visibility === "personal")
       return note.authorId === userId
         ? personalDisplayColor
@@ -262,8 +270,9 @@ export function OfficialPartAnnotationViewer({
   };
 
   useEffect(() => {
-    if (!canShared && newVisibility === "shared") setNewVisibility("personal");
-  }, [canShared, newVisibility]);
+    if (!canShared && newVisibility === "shared") setNewVisibility(canSuggest ? "suggested" : "personal");
+    if (!canSuggest && newVisibility === "suggested") setNewVisibility("personal");
+  }, [canShared, canSuggest, newVisibility]);
   useEffect(() => {
     if (preferences?.personalColor)
       setPreferredColor(preferences.personalColor);
@@ -354,7 +363,11 @@ export function OfficialPartAnnotationViewer({
                 Date.now() - start.at > 450 ||
                 (placementAnnotationId
                   ? false
-                  : newVisibility === "personal" ? !canPersonal : !canShared)
+                  : newVisibility === "personal"
+                    ? !canPersonal
+                    : newVisibility === "suggested"
+                      ? !canSuggest
+                      : !canShared)
               )
                 return;
               const rect = overlay.getBoundingClientRect();
@@ -463,7 +476,7 @@ export function OfficialPartAnnotationViewer({
       marker.style.backgroundColor = "white";
       marker.style.borderColor = displayColor(note);
       marker.onclick = () => {
-        if (interactionMode === "annotate" && note.authorId === userId && !isCrossPartShare(note)) {
+        if (interactionMode === "annotate" && note.authorId === userId && note.visibility !== "suggested" && !note.approvedBy && !isCrossPartShare(note)) {
           setNewVisibility(note.visibility);
           setDraft({
             id: note.id,
@@ -564,6 +577,15 @@ export function OfficialPartAnnotationViewer({
       );
     }
   }
+  async function reviewSuggestion(annotationId: string, action: "approve" | "disregard") {
+    try {
+      await reviewAnnotationSuggestion.mutateAsync({ pieceId, annotationId, data: { action } });
+      await refetch();
+      toast.success(action === "approve" ? "Suggestion approved and shared to this part." : "Suggestion was moved to the musician's personal notes.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not review suggestion.");
+    }
+  }
   async function refreshPdf() {
     setPdfError(null);
     try {
@@ -612,7 +634,7 @@ export function OfficialPartAnnotationViewer({
   }
   function openSidebarAnnotation(note: Annotation) {
     if (isSidebarOnlyShare(note)) return;
-    if (interactionMode === "annotate" && note.authorId === userId && !isCrossPartShare(note)) {
+    if (interactionMode === "annotate" && note.authorId === userId && note.visibility !== "suggested" && !note.approvedBy && !isCrossPartShare(note)) {
       setNewVisibility(note.visibility);
       setDraft({
         id: note.id,
@@ -801,6 +823,15 @@ export function OfficialPartAnnotationViewer({
                       {isDirector ? "Shared to part" : "Shared to section"}
                     </Button>
                   )}
+                  {canSuggest && (
+                    <Button
+                      size="sm"
+                      variant={newVisibility === "suggested" ? "default" : "ghost"}
+                      onClick={() => setNewVisibility("suggested")}
+                    >
+                      Suggestion
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -880,7 +911,8 @@ export function OfficialPartAnnotationViewer({
               const sidebarOnly = isSidebarOnlyShare(note);
               const crossPartShare = isCrossPartShare(note);
               const global = globalPlacement(note);
-              const canEdit = note.authorId === userId && !sidebarOnly && !crossPartShare;
+              const canEdit = note.authorId === userId && !note.approvedBy && note.visibility !== "suggested" && !sidebarOnly && !crossPartShare;
+              const canReview = note.visibility === "suggested" && (isDirector || isSectionLeader);
               return (
                 <article
                   key={note.id}
@@ -942,9 +974,25 @@ export function OfficialPartAnnotationViewer({
                   <p className="mt-1 break-words">{note.value}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {note.authorName} · {note.authorRole.replace("_", " ")} ·{" "}
-                    {note.visibility === "shared" ? "Shared" : "Personal"}
+                    {note.visibility === "suggested" ? "Pending review" : note.visibility === "shared" ? "Shared" : "Personal"}
                     {note.publishedFromAnnotationId ? " · Published copy" : ""}
                   </p>
+                  {note.visibility === "suggested" && (
+                    <div className="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                      Pending review
+                    </div>
+                  )}
+                  {note.approvedBy && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Approved by {note.approvedBy?.slice(0, 8)} · {note.approverRole?.replace("_", " ")} · {note.approvedAt ? new Date(note.approvedAt).toLocaleDateString() : ""}
+                    </p>
+                  )}
+                  {canReview && (
+                    <div className="mt-2 flex gap-2" onClick={(event) => event.stopPropagation()}>
+                      <Button size="sm" disabled={reviewAnnotationSuggestion.isPending} onClick={() => void reviewSuggestion(note.id, "approve")}>Approve</Button>
+                      <Button size="sm" variant="outline" disabled={reviewAnnotationSuggestion.isPending} onClick={() => void reviewSuggestion(note.id, "disregard")}>Disregard</Button>
+                    </div>
+                  )}
                   {sidebarOnly && (
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <p className="text-xs font-medium text-primary">
@@ -1047,12 +1095,13 @@ export function OfficialPartAnnotationViewer({
                   ))}
                 </div>
               )}
-              {canShared && (
+              {(canShared || canSuggest) && (
                 <section className="space-y-2 rounded border p-3">
-                  <p className="text-sm font-medium">Visibility</p>
+                  <p className="text-sm font-medium">Creation mode</p>
                   <div className="flex gap-2">
                     <Button type="button" size="sm" variant={newVisibility === "personal" ? "default" : "outline"} onClick={() => setNewVisibility("personal")}>Personal</Button>
-                    <Button type="button" size="sm" variant={newVisibility === "shared" ? "default" : "outline"} onClick={() => setNewVisibility("shared")}>Shared</Button>
+                    {canShared && <Button type="button" size="sm" variant={newVisibility === "shared" ? "default" : "outline"} onClick={() => setNewVisibility("shared")}>Shared</Button>}
+                    {canSuggest && <Button type="button" size="sm" variant={newVisibility === "suggested" ? "default" : "outline"} onClick={() => setNewVisibility("suggested")}>Suggestion</Button>}
                   </div>
                   {newVisibility === "shared" && (
                     <div className="space-y-2 pt-1">
@@ -1074,7 +1123,9 @@ export function OfficialPartAnnotationViewer({
                 </section>
               )}
               <p className="text-sm text-muted-foreground">
-                {newVisibility === "shared"
+                {newVisibility === "suggested"
+                  ? "Suggestions are visible only to you and the reviewers for this exact part."
+                  : newVisibility === "shared"
                   ? `Shared notes use the ${isDirector ? "director" : "section-leader"} palette.`
                   : "Personal notes use your saved preference."}
               </p>

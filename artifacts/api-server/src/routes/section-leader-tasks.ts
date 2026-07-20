@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { getMembership, requireDirector, requestSupabase, sendDatabaseError } from "../lib/library.js";
+import { partsForInstrument } from "../lib/official-parts.js";
 
 const router = Router();
 
@@ -114,13 +115,16 @@ router.get("/section-leader/tasks/:taskId", async (req, res) => {
     // RLS has already limited leaders to their own task; directors retain full access.
     if (!membership) { res.status(404).json({ error: "Task not found" }); return; }
     const [{ data: parts, error: partsError }, { data: participants, error: participantsError }, { data: assignments, error: assignmentsError }] = await Promise.all([
-      supabase.from("official_piece_parts").select("id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, uploaded_at, version_number, page_count").eq("piece_id", task.piece_id).eq("instrument", task.instrument).order("part_label"),
+      supabase.from("official_piece_parts").select("id, piece_id, instrument, subtype_label, part_label, original_filename, storage_path, uploaded_at, version_number, page_count").eq("piece_id", task.piece_id).order("instrument").order("part_label"),
       supabase.from("concert_participants").select("membership_id, ensemble_memberships!concert_participants_membership_id_fkey(main_instrument, role, profiles!ensemble_memberships_user_id_fkey(name))").eq("concert_id", task.concert_id),
       supabase.from("official_part_assignments").select("membership_id, official_part_id").eq("piece_id", task.piece_id),
     ]);
     if (partsError || participantsError || assignmentsError) throw partsError ?? participantsError ?? assignmentsError;
     const assignmentByMember = new Map((assignments ?? []).map((a: any) => [a.membership_id, a.official_part_id]));
-    const resultParts = await Promise.all((parts ?? []).map(async (p: any) => {
+    // RLS has already restricted this query to the leader's section. Normalize
+    // only the section comparison; retain every distinct part row and ID.
+    const sectionParts = partsForInstrument(parts ?? [], task.instrument);
+    const resultParts = await Promise.all(sectionParts.map(async (p: any) => {
       const { data: signed, error: signedError } = await supabase.storage.from("piece-pdfs").createSignedUrl(p.storage_path, 300);
       if (signedError) throw signedError;
       return { id: p.id, pieceId: p.piece_id, instrument: p.instrument, subtypeLabel: p.subtype_label, partLabel: p.part_label, originalFilename: p.original_filename, uploadedAt: p.uploaded_at, versionNumber: p.version_number, pageCount: p.page_count, signedUrl: signed.signedUrl };

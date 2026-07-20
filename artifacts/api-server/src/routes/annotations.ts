@@ -47,12 +47,12 @@ type AnnotationInput = {
   type: "text" | "symbol";
   value: string;
   color: string;
-  visibility: "personal" | "shared";
+  visibility: "personal" | "shared" | "suggested";
 };
 const DIRECTOR_SHARED_COLOR = "#7c3aed";
 const SECTION_LEADER_SHARED_COLOR = "#16a34a";
 const annotationFields =
-  "id, piece_id, target_kind, official_part_id, official_part_version, page_number, normalized_x, normalized_y, measure_number, annotation_type, annotation_value, color, visibility, author_id, author_role, published_from_annotation_id, published_from_created_at, created_at, updated_at, profiles!official_part_annotations_author_id_fkey(name)";
+  "id, piece_id, target_kind, official_part_id, official_part_version, page_number, normalized_x, normalized_y, measure_number, annotation_type, annotation_value, color, visibility, author_id, author_role, approved_by, approver_role, approved_at, published_from_annotation_id, published_from_created_at, created_at, updated_at, profiles!official_part_annotations_author_id_fkey(name)";
 
 type DisseminationTarget = {
   targetPartId: string;
@@ -110,7 +110,7 @@ function parseInput(body: unknown): AnnotationInput | null {
     input.value.trim().length > 500 ||
     typeof input.color !== "string" ||
     !COLORS.has(input.color) ||
-    (input.visibility !== "personal" && input.visibility !== "shared") ||
+    (input.visibility !== "personal" && input.visibility !== "shared" && input.visibility !== "suggested") ||
     (input.type === "symbol" && !SYMBOLS.has(input.value))
   )
     return null;
@@ -125,7 +125,7 @@ function parseInput(body: unknown): AnnotationInput | null {
     type: input.type as "text" | "symbol",
     value: (input.value as string).trim(),
     color: input.color as string,
-    visibility: input.visibility as "personal" | "shared",
+    visibility: input.visibility as "personal" | "shared" | "suggested",
   };
 }
 
@@ -148,6 +148,9 @@ function toAnnotation(row: any, disseminationTargets: DisseminationTarget[] = []
     authorId: row.author_id,
     authorName: author?.name ?? "Unknown",
     authorRole: row.author_role,
+    approvedBy: row.approved_by,
+    approverRole: row.approver_role,
+    approvedAt: row.approved_at,
     publishedFromAnnotationId: row.published_from_annotation_id,
     publishedFromCreatedAt: row.published_from_created_at,
     disseminationTargets,
@@ -181,6 +184,14 @@ function partLabel(part: any) {
   return [part.instrument, part.subtype_label, part.part_label]
     .filter((value) => typeof value === "string" && value.trim())
     .join(" / ");
+}
+
+function pendingSuggestion(row: any) {
+  return {
+    ...toAnnotation(row),
+    sourceOfficialPartId: row.official_part_id,
+    sourceOfficialPartLabel: partLabel(row.official_piece_parts),
+  };
 }
 
 async function annotationTargetMap(req: Parameters<typeof requestSupabase>[0], annotationIds: string[]) {
@@ -327,6 +338,14 @@ router.post("/pieces/:pieceId/annotations", async (req, res) => {
       });
       return;
     }
+    if (input.visibility === "suggested" && (
+      input.targetKind !== "official_part" ||
+      context.membership.role !== "musician" ||
+      !input.officialPartId
+    )) {
+      res.status(403).json({ error: "Suggestions are available only to musicians on their assigned official part" });
+      return;
+    }
     const sharedAuthority = input.visibility === "shared"
       ? await sharingAuthority(req, context, input.targetKind, input.officialPartId)
       : null;
@@ -337,11 +356,11 @@ router.post("/pieces/:pieceId/annotations", async (req, res) => {
     const role =
       input.targetKind === "conductor_score"
         ? "director"
-        : input.visibility === "personal"
+        : input.visibility !== "shared"
         ? "musician"
         : sharedAuthority!;
     const authorRoleValue =
-      input.visibility === "personal"
+      input.visibility !== "shared"
         ? context.membership.role === "director"
           ? "director"
           : await authorRole(req, context.membership.role, input.officialPartId)
@@ -398,7 +417,7 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
     const { data: current, error: currentError } = await supabase
       .from("official_part_annotations")
       .select(
-        "id, target_kind, official_part_id, official_part_version, author_id, author_role, visibility",
+        "id, target_kind, official_part_id, official_part_version, author_id, author_role, visibility, approved_by",
       )
       .eq("id", req.params.annotationId)
       .eq("piece_id", context.pieceId)
@@ -406,6 +425,14 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
     if (currentError) throw currentError;
     if (!current) {
       res.status(404).json({ error: "Annotation not found" });
+      return;
+    }
+    if (current.visibility === "suggested") {
+      res.status(403).json({ error: "Pending suggestions can only be reviewed, not edited" });
+      return;
+    }
+    if (current.approved_by && current.author_id === req.user!.id) {
+      res.status(403).json({ error: "Approved suggestions remain visible to their musician author but cannot be changed" });
       return;
     }
     if (current.author_id !== req.user!.id) {
@@ -445,7 +472,7 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
           ? sharedRole === "director" ? DIRECTOR_SHARED_COLOR : SECTION_LEADER_SHARED_COLOR
           : input.color,
         visibility: input.visibility,
-        author_role: sharedRole,
+        author_role: current.author_id === req.user!.id ? sharedRole : current.author_role,
         updated_at: new Date().toISOString(),
       })
       .eq("id", current.id)
@@ -456,6 +483,77 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
   } catch (error) {
     sendDatabaseError(res, error);
   }
+});
+
+router.post("/pieces/:pieceId/annotations/:annotationId/review", async (req, res) => {
+  const action = req.body?.action;
+  if (action !== "approve" && action !== "disregard") {
+    res.status(400).json({ error: "Choose approve or disregard" });
+    return;
+  }
+  try {
+    const context = await requireAccessiblePiece(req, res);
+    if (!context) return;
+    if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    const supabase = requestSupabase(req);
+    const { data: current, error: currentError } = await supabase
+      .from("official_part_annotations")
+      .select("id, target_kind, official_part_id, visibility, author_role")
+      .eq("id", req.params.annotationId).eq("piece_id", context.pieceId).maybeSingle();
+    if (currentError) throw currentError;
+    if (!current || current.visibility !== "suggested") { res.status(404).json({ error: "Pending suggestion not found" }); return; }
+    const reviewerRole = await sharingAuthority(req, context, current.target_kind, current.official_part_id);
+    if (!reviewerRole) { res.status(403).json({ error: "You cannot review suggestions for this part" }); return; }
+    const now = new Date().toISOString();
+    const approved = action === "approve";
+    const { data, error } = await supabase.from("official_part_annotations").update({
+      visibility: approved ? "shared" : "personal",
+      ...(approved ? { color: reviewerRole === "director" ? DIRECTOR_SHARED_COLOR : SECTION_LEADER_SHARED_COLOR } : {}),
+      reviewed_by: req.user!.id,
+      reviewer_role: reviewerRole,
+      reviewed_at: now,
+      review_action: approved ? "approved" : "disregarded",
+      approved_by: approved ? req.user!.id : null,
+      approver_role: approved ? reviewerRole : null,
+      approved_at: approved ? now : null,
+      updated_at: now,
+    }).eq("id", current.id).select(annotationFields).single();
+    if (error) throw error;
+    res.json(toAnnotation(data));
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/annotations/pending-count", async (req, res) => {
+  try {
+    const { count, error } = await requestSupabase(req)
+      .from("official_part_annotations")
+      .select("id", { count: "exact", head: true })
+      .eq("visibility", "suggested");
+    if (error) throw error;
+    res.json({ count: count ?? 0 });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.get("/annotations/pending-suggestions", async (req, res) => {
+  try {
+    const { data, error } = await requestSupabase(req)
+      .from("official_part_annotations")
+      .select(`${annotationFields}, official_piece_parts!official_part_annotations_official_part_id_fkey(id, instrument, subtype_label, part_label)`)
+      .eq("visibility", "suggested")
+      .order("measure_number")
+      .order("page_number")
+      .order("created_at");
+    if (error) throw error;
+    const reviewable = await Promise.all((data ?? []).map(async (row: any) => {
+      const { data: canReview, error: reviewError } = await requestSupabase(req).rpc(
+        "can_review_annotation_suggestion",
+        { target_annotation_id: row.id },
+      );
+      if (reviewError) throw reviewError;
+      return canReview ? pendingSuggestion(row) : null;
+    }));
+    res.json(reviewable.filter(Boolean));
+  } catch (error) { sendDatabaseError(res, error); }
 });
 
 router.post("/pieces/:pieceId/annotations/publish", async (req, res) => {
@@ -627,7 +725,7 @@ router.delete("/pieces/:pieceId/annotations/:annotationId/targets/:targetPartId"
 });
 
 async function requirePlacementAnnotation(req: Parameters<typeof requestSupabase>[0], pieceId: string, annotationId: string) {
-  const { data, error } = await requestSupabase(req).from("official_part_annotations").select("id")
+  const { data, error } = await requestSupabase(req).from("official_part_annotations").select("id, visibility")
     .eq("id", annotationId).eq("piece_id", pieceId).maybeSingle();
   if (error) throw error;
   return data;
@@ -639,7 +737,8 @@ router.post("/pieces/:pieceId/annotations/:annotationId/global-placement", async
   try {
     const context = await requireAccessiblePiece(req, res); if (!context) return;
     if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
-    if (!await requirePlacementAnnotation(req, context.pieceId, req.params.annotationId)) { res.status(404).json({ error: "Shared annotation not found" }); return; }
+    const annotation = await requirePlacementAnnotation(req, context.pieceId, req.params.annotationId);
+    if (!annotation || annotation.visibility !== "shared") { res.status(404).json({ error: "Shared annotation not found" }); return; }
     const { data, error } = await requestSupabase(req).from("official_part_annotation_global_placements").insert({
       annotation_id: req.params.annotationId, target_part_id: input.targetPartId, target_part_version: input.targetPartVersion,
       page_number: input.pageNumber, normalized_x: input.x, normalized_y: input.y, placed_by: req.user!.id,
@@ -701,13 +800,17 @@ router.delete("/pieces/:pieceId/annotations/:annotationId", async (req, res) => 
     const supabase = requestSupabase(req);
     const { data: current, error: currentError } = await supabase
       .from("official_part_annotations")
-      .select("id, author_id")
+      .select("id, author_id, target_kind, official_part_id, visibility, approved_by")
       .eq("id", req.params.annotationId)
       .eq("piece_id", context.pieceId)
       .maybeSingle();
     if (currentError) throw currentError;
     if (!current) {
       res.status(404).json({ error: "Annotation not found" });
+      return;
+    }
+    if (current.approved_by && current.author_id === req.user!.id) {
+      res.status(403).json({ error: "Approved suggestions remain visible to their musician author but cannot be deleted" });
       return;
     }
     if (current.author_id !== req.user!.id) {
@@ -741,13 +844,17 @@ router.delete(
       const supabase = requestSupabase(req);
       const { data: current, error: currentError } = await supabase
         .from("official_part_annotations")
-        .select("id, author_id")
+      .select("id, author_id, target_kind, official_part_id, visibility, approved_by")
         .eq("id", req.params.annotationId)
         .eq("piece_id", context.pieceId)
         .maybeSingle();
       if (currentError) throw currentError;
       if (!current) {
         res.status(404).json({ error: "Annotation not found" });
+        return;
+      }
+      if (current.approved_by && current.author_id === req.user!.id) {
+        res.status(403).json({ error: "Approved suggestions remain visible to their musician author but cannot be deleted" });
         return;
       }
       if (current.author_id !== req.user!.id) {

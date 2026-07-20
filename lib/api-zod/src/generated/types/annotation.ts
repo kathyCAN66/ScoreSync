@@ -5,6 +5,7 @@
  * ScoreSync API — Google Drive for sheet music
  * OpenAPI spec version: 0.1.0
  */
+import type { AnnotationApproverRole } from './annotationApproverRole';
 import type { AnnotationAuthorRole } from './annotationAuthorRole';
 import type { AnnotationDisseminationTarget } from './annotationDisseminationTarget';
 import type { AnnotationGlobalPlacement } from './annotationGlobalPlacement';
@@ -30,6 +31,12 @@ export interface Annotation {
   authorId: string;
   authorName: string;
   authorRole: AnnotationAuthorRole;
+  /** @nullable */
+  approvedBy: string | null;
+  /** @nullable */
+  approverRole: AnnotationApproverRole;
+  /** @nullable */
+  approvedAt: Date | null;
   /** @nullable */
   publishedFromAnnotationId: string | null;
   /** @nullable */

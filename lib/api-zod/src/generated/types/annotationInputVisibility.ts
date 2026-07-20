@@ -12,4 +12,5 @@ export type AnnotationInputVisibility = typeof AnnotationInputVisibility[keyof t
 export const AnnotationInputVisibility = {
   personal: 'personal',
   shared: 'shared',
+  suggested: 'suggested',
 } as const;

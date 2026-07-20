@@ -1557,10 +1557,13 @@ export const ListAnnotationsResponseItem = zod.object({
   "type": zod.enum(['text', 'symbol']),
   "value": zod.string(),
   "color": zod.string(),
-  "visibility": zod.enum(['personal', 'shared']),
+  "visibility": zod.enum(['personal', 'shared', 'suggested']),
   "authorId": zod.string(),
   "authorName": zod.string(),
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "approvedBy": zod.string().nullable(),
+  "approverRole": zod.union([zod.literal('director'),zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
   "disseminationTargets": zod.array(zod.object({
@@ -1602,7 +1605,7 @@ export const CreateAnnotationBody = zod.object({
   "type": zod.enum(['text', 'symbol']),
   "value": zod.string(),
   "color": zod.string(),
-  "visibility": zod.enum(['personal', 'shared'])
+  "visibility": zod.enum(['personal', 'shared', 'suggested'])
 })
 
 export const CreateAnnotationResponse = zod.object({
@@ -1618,10 +1621,13 @@ export const CreateAnnotationResponse = zod.object({
   "type": zod.enum(['text', 'symbol']),
   "value": zod.string(),
   "color": zod.string(),
-  "visibility": zod.enum(['personal', 'shared']),
+  "visibility": zod.enum(['personal', 'shared', 'suggested']),
   "authorId": zod.string(),
   "authorName": zod.string(),
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "approvedBy": zod.string().nullable(),
+  "approverRole": zod.union([zod.literal('director'),zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
   "disseminationTargets": zod.array(zod.object({
@@ -1672,10 +1678,13 @@ export const PublishAnnotationsResponseItem = zod.object({
   "type": zod.enum(['text', 'symbol']),
   "value": zod.string(),
   "color": zod.string(),
-  "visibility": zod.enum(['personal', 'shared']),
+  "visibility": zod.enum(['personal', 'shared', 'suggested']),
   "authorId": zod.string(),
   "authorName": zod.string(),
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "approvedBy": zod.string().nullable(),
+  "approverRole": zod.union([zod.literal('director'),zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
   "disseminationTargets": zod.array(zod.object({
@@ -1697,6 +1706,117 @@ export const PublishAnnotationsResponseItem = zod.object({
   "updatedAt": zod.coerce.date()
 })
 export const PublishAnnotationsResponse = zod.array(PublishAnnotationsResponseItem)
+
+
+/**
+ * @summary Approve or disregard a pending musician suggestion
+ */
+export const ReviewAnnotationSuggestionParams = zod.object({
+  "pieceId": zod.coerce.string(),
+  "annotationId": zod.coerce.string()
+})
+
+export const ReviewAnnotationSuggestionBody = zod.object({
+  "action": zod.enum(['approve', 'disregard'])
+})
+
+export const ReviewAnnotationSuggestionResponse = zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
+  "officialPartVersion": zod.number(),
+  "pageNumber": zod.number(),
+  "x": zod.number(),
+  "y": zod.number(),
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared', 'suggested']),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "approvedBy": zod.string().nullable(),
+  "approverRole": zod.union([zod.literal('director'),zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
+  "publishedFromAnnotationId": zod.string().nullable(),
+  "publishedFromCreatedAt": zod.coerce.date().nullable(),
+  "disseminationTargets": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "sourcePartLabel": zod.string()
+})),
+  "globalPlacements": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "targetPartVersion": zod.number(),
+  "pageNumber": zod.number(),
+  "x": zod.number(),
+  "y": zod.number()
+}).and(zod.object({
+  "placedById": zod.string(),
+  "placedByName": zod.string(),
+  "updatedAt": zod.coerce.date()
+}))),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Count pending suggestions the caller may review across their sections
+ */
+export const GetPendingAnnotationSuggestionCountResponse = zod.object({
+  "count": zod.number()
+})
+
+
+/**
+ * @summary List pending suggestions the caller is authorized to review
+ */
+export const ListPendingAnnotationSuggestionsResponseItem = zod.object({
+  "id": zod.string(),
+  "pieceId": zod.string(),
+  "targetKind": zod.enum(['official_part', 'conductor_score']),
+  "officialPartId": zod.string().nullable(),
+  "officialPartVersion": zod.number(),
+  "pageNumber": zod.number(),
+  "x": zod.number(),
+  "y": zod.number(),
+  "measureNumber": zod.number(),
+  "type": zod.enum(['text', 'symbol']),
+  "value": zod.string(),
+  "color": zod.string(),
+  "visibility": zod.enum(['personal', 'shared', 'suggested']),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "approvedBy": zod.string().nullable(),
+  "approverRole": zod.union([zod.literal('director'),zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
+  "publishedFromAnnotationId": zod.string().nullable(),
+  "publishedFromCreatedAt": zod.coerce.date().nullable(),
+  "disseminationTargets": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "sourcePartLabel": zod.string()
+})),
+  "globalPlacements": zod.array(zod.object({
+  "targetPartId": zod.string(),
+  "targetPartVersion": zod.number(),
+  "pageNumber": zod.number(),
+  "x": zod.number(),
+  "y": zod.number()
+}).and(zod.object({
+  "placedById": zod.string(),
+  "placedByName": zod.string(),
+  "updatedAt": zod.coerce.date()
+}))),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}).and(zod.object({
+  "sourceOfficialPartId": zod.string(),
+  "sourceOfficialPartLabel": zod.string()
+}))
+export const ListPendingAnnotationSuggestionsResponse = zod.array(ListPendingAnnotationSuggestionsResponseItem)
 
 
 /**
@@ -1831,7 +1951,7 @@ export const UpdateAnnotationBody = zod.object({
   "type": zod.enum(['text', 'symbol']),
   "value": zod.string(),
   "color": zod.string(),
-  "visibility": zod.enum(['personal', 'shared'])
+  "visibility": zod.enum(['personal', 'shared', 'suggested'])
 })
 
 export const UpdateAnnotationResponse = zod.object({
@@ -1847,10 +1967,13 @@ export const UpdateAnnotationResponse = zod.object({
   "type": zod.enum(['text', 'symbol']),
   "value": zod.string(),
   "color": zod.string(),
-  "visibility": zod.enum(['personal', 'shared']),
+  "visibility": zod.enum(['personal', 'shared', 'suggested']),
   "authorId": zod.string(),
   "authorName": zod.string(),
   "authorRole": zod.enum(['director', 'section_leader', 'musician']),
+  "approvedBy": zod.string().nullable(),
+  "approverRole": zod.union([zod.literal('director'),zod.literal('section_leader'),zod.literal(null)]).nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
   "publishedFromAnnotationId": zod.string().nullable(),
   "publishedFromCreatedAt": zod.coerce.date().nullable(),
   "disseminationTargets": zod.array(zod.object({

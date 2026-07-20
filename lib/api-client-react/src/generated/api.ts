@@ -26,6 +26,7 @@ import type {
   AnnotationInput,
   AnnotationPlacementInput,
   AnnotationPreferences,
+  AnnotationReviewInput,
   AnnotationTargetsInput,
   AnnotationTargetsResponse,
   BulkRosterClaimReviewResult,
@@ -66,6 +67,8 @@ import type {
   OfficialPartUnassignInput,
   OfficialPartUpdateInput,
   OfficialPartsResponse,
+  PendingAnnotationSuggestion,
+  PendingAnnotationSuggestionCount,
   Piece,
   PieceDetail,
   PieceFile,
@@ -5507,6 +5510,234 @@ export const usePublishAnnotations = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getPublishAnnotationsMutationOptions(options));
     }
+
+export const getReviewAnnotationSuggestionUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/review`
+}
+
+/**
+ * @summary Approve or disregard a pending musician suggestion
+ */
+export const reviewAnnotationSuggestion = async (pieceId: string,
+    annotationId: string,
+    annotationReviewInput: AnnotationReviewInput, options?: RequestInit): Promise<Annotation> => {
+
+  return customFetch<Annotation>(getReviewAnnotationSuggestionUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationReviewInput)
+  }
+);}
+
+
+
+
+
+export const getReviewAnnotationSuggestionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAnnotationSuggestion>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationReviewInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewAnnotationSuggestion>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationReviewInput>}, TContext> => {
+
+const mutationKey = ['reviewAnnotationSuggestion'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAnnotationSuggestion>>, {pieceId: string;annotationId: string;data: BodyType<AnnotationReviewInput>}> = (props) => {
+          const {pieceId,annotationId,data} = props ?? {};
+
+          return  reviewAnnotationSuggestion(pieceId,annotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewAnnotationSuggestionMutationResult = NonNullable<Awaited<ReturnType<typeof reviewAnnotationSuggestion>>>
+    export type ReviewAnnotationSuggestionMutationBody = BodyType<AnnotationReviewInput>
+    export type ReviewAnnotationSuggestionMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Approve or disregard a pending musician suggestion
+ */
+export const useReviewAnnotationSuggestion = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAnnotationSuggestion>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationReviewInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewAnnotationSuggestion>>,
+        TError,
+        {pieceId: string;annotationId: string;data: BodyType<AnnotationReviewInput>},
+        TContext
+      > => {
+      return useMutation(getReviewAnnotationSuggestionMutationOptions(options));
+    }
+
+export const getGetPendingAnnotationSuggestionCountUrl = () => {
+
+
+
+
+  return `/api/annotations/pending-count`
+}
+
+/**
+ * @summary Count pending suggestions the caller may review across their sections
+ */
+export const getPendingAnnotationSuggestionCount = async ( options?: RequestInit): Promise<PendingAnnotationSuggestionCount> => {
+
+  return customFetch<PendingAnnotationSuggestionCount>(getGetPendingAnnotationSuggestionCountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPendingAnnotationSuggestionCountQueryKey = () => {
+    return [
+    `/api/annotations/pending-count`
+    ] as const;
+    }
+
+
+export const getGetPendingAnnotationSuggestionCountQueryOptions = <TData = Awaited<ReturnType<typeof getPendingAnnotationSuggestionCount>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPendingAnnotationSuggestionCount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPendingAnnotationSuggestionCountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPendingAnnotationSuggestionCount>>> = ({ signal }) => getPendingAnnotationSuggestionCount({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPendingAnnotationSuggestionCount>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPendingAnnotationSuggestionCountQueryResult = NonNullable<Awaited<ReturnType<typeof getPendingAnnotationSuggestionCount>>>
+export type GetPendingAnnotationSuggestionCountQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Count pending suggestions the caller may review across their sections
+ */
+
+export function useGetPendingAnnotationSuggestionCount<TData = Awaited<ReturnType<typeof getPendingAnnotationSuggestionCount>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPendingAnnotationSuggestionCount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPendingAnnotationSuggestionCountQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPendingAnnotationSuggestionsUrl = () => {
+
+
+
+
+  return `/api/annotations/pending-suggestions`
+}
+
+/**
+ * @summary List pending suggestions the caller is authorized to review
+ */
+export const listPendingAnnotationSuggestions = async ( options?: RequestInit): Promise<PendingAnnotationSuggestion[]> => {
+
+  return customFetch<PendingAnnotationSuggestion[]>(getListPendingAnnotationSuggestionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPendingAnnotationSuggestionsQueryKey = () => {
+    return [
+    `/api/annotations/pending-suggestions`
+    ] as const;
+    }
+
+
+export const getListPendingAnnotationSuggestionsQueryOptions = <TData = Awaited<ReturnType<typeof listPendingAnnotationSuggestions>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPendingAnnotationSuggestions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPendingAnnotationSuggestionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPendingAnnotationSuggestions>>> = ({ signal }) => listPendingAnnotationSuggestions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPendingAnnotationSuggestions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPendingAnnotationSuggestionsQueryResult = NonNullable<Awaited<ReturnType<typeof listPendingAnnotationSuggestions>>>
+export type ListPendingAnnotationSuggestionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List pending suggestions the caller is authorized to review
+ */
+
+export function useListPendingAnnotationSuggestions<TData = Awaited<ReturnType<typeof listPendingAnnotationSuggestions>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPendingAnnotationSuggestions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPendingAnnotationSuggestionsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAnnotationTargetsUrl = (pieceId: string,
     annotationId: string,) => {

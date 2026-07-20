@@ -848,6 +848,7 @@ export type AnnotationVisibility = typeof AnnotationVisibility[keyof typeof Anno
 export const AnnotationVisibility = {
   personal: 'personal',
   shared: 'shared',
+  suggested: 'suggested',
 } as const;
 
 export type AnnotationAuthorRole = typeof AnnotationAuthorRole[keyof typeof AnnotationAuthorRole];
@@ -857,6 +858,17 @@ export const AnnotationAuthorRole = {
   director: 'director',
   section_leader: 'section_leader',
   musician: 'musician',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AnnotationApproverRole = typeof AnnotationApproverRole[keyof typeof AnnotationApproverRole] | null;
+
+
+export const AnnotationApproverRole = {
+  director: 'director',
+  section_leader: 'section_leader',
 } as const;
 
 export interface AnnotationDisseminationTarget {
@@ -897,6 +909,12 @@ export interface Annotation {
   authorName: string;
   authorRole: AnnotationAuthorRole;
   /** @nullable */
+  approvedBy: string | null;
+  /** @nullable */
+  approverRole: AnnotationApproverRole;
+  /** @nullable */
+  approvedAt: string | null;
+  /** @nullable */
   publishedFromAnnotationId: string | null;
   /** @nullable */
   publishedFromCreatedAt: string | null;
@@ -928,6 +946,7 @@ export type AnnotationInputVisibility = typeof AnnotationInputVisibility[keyof t
 export const AnnotationInputVisibility = {
   personal: 'personal',
   shared: 'shared',
+  suggested: 'suggested',
 } as const;
 
 export interface AnnotationInput {
@@ -944,6 +963,27 @@ export interface AnnotationInput {
   color: string;
   visibility: AnnotationInputVisibility;
 }
+
+export type AnnotationReviewInputAction = typeof AnnotationReviewInputAction[keyof typeof AnnotationReviewInputAction];
+
+
+export const AnnotationReviewInputAction = {
+  approve: 'approve',
+  disregard: 'disregard',
+} as const;
+
+export interface AnnotationReviewInput {
+  action: AnnotationReviewInputAction;
+}
+
+export interface PendingAnnotationSuggestionCount {
+  count: number;
+}
+
+export type PendingAnnotationSuggestion = Annotation & {
+  sourceOfficialPartId: string;
+  sourceOfficialPartLabel: string;
+};
 
 export interface PublishAnnotationsInput {
   /**

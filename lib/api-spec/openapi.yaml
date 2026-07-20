@@ -1129,6 +1129,44 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/Annotation" }
 
+  /pieces/{pieceId}/annotations/{annotationId}/review:
+    post:
+      operationId: reviewAnnotationSuggestion
+      tags: [annotations]
+      summary: Approve or disregard a pending musician suggestion
+      parameters:
+        - { name: pieceId, in: path, required: true, schema: { type: string } }
+        - { name: annotationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnotationReviewInput" }
+      responses:
+        "200": { description: Reviewed annotation, content: { application/json: { schema: { $ref: "#/components/schemas/Annotation" } } } }
+
+  /annotations/pending-count:
+    get:
+      operationId: getPendingAnnotationSuggestionCount
+      tags: [annotations]
+      summary: Count pending suggestions the caller may review across their sections
+      responses:
+        "200": { description: Pending suggestion count, content: { application/json: { schema: { $ref: "#/components/schemas/PendingAnnotationSuggestionCount" } } } }
+
+  /annotations/pending-suggestions:
+    get:
+      operationId: listPendingAnnotationSuggestions
+      tags: [annotations]
+      summary: List pending suggestions the caller is authorized to review
+      responses:
+        "200":
+          description: Pending suggestions in the caller's review scope
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PendingAnnotationSuggestion" }
+
   /pieces/{pieceId}/annotations/{annotationId}/targets:
     get:
       operationId: getAnnotationTargets
@@ -2169,7 +2207,7 @@ components:
     # ── Annotations ──
     Annotation:
       type: object
-      required: [id, pieceId, targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, publishedFromAnnotationId, publishedFromCreatedAt, disseminationTargets, globalPlacements, createdAt, updatedAt]
+      required: [id, pieceId, targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, approvedBy, approverRole, approvedAt, publishedFromAnnotationId, publishedFromCreatedAt, disseminationTargets, globalPlacements, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2199,7 +2237,7 @@ components:
           type: string
         visibility:
           type: string
-          enum: [personal, shared]
+          enum: [personal, shared, suggested]
         authorId:
           type: string
         authorName:
@@ -2207,6 +2245,14 @@ components:
         authorRole:
           type: string
           enum: [director, section_leader, musician]
+        approvedBy:
+          type: [string, "null"]
+        approverRole:
+          type: [string, "null"]
+          enum: [director, section_leader, null]
+        approvedAt:
+          type: [string, "null"]
+          format: date-time
         publishedFromAnnotationId:
           type: [string, "null"]
         publishedFromCreatedAt:
@@ -2253,7 +2299,31 @@ components:
           type: string
         visibility:
           type: string
-          enum: [personal, shared]
+          enum: [personal, shared, suggested]
+
+    AnnotationReviewInput:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [approve, disregard]
+
+    PendingAnnotationSuggestionCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+
+    PendingAnnotationSuggestion:
+      allOf:
+        - $ref: "#/components/schemas/Annotation"
+        - type: object
+          required: [sourceOfficialPartId, sourceOfficialPartLabel]
+          properties:
+            sourceOfficialPartId: { type: string }
+            sourceOfficialPartLabel: { type: string }
 
     PublishAnnotationsInput:
       type: object

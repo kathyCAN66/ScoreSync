@@ -12,4 +12,5 @@ export type AnnotationVisibility = typeof AnnotationVisibility[keyof typeof Anno
 export const AnnotationVisibility = {
   personal: 'personal',
   shared: 'shared',
+  suggested: 'suggested',
 } as const;

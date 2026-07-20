@@ -13,6 +13,7 @@ import EnsembleDetail from '@/pages/ensemble';
 import ConcertDetail from '@/pages/concert';
 import PieceViewer from '@/pages/piece';
 import { SectionLeaderTaskDashboard, SectionLeaderTaskDetail } from '@/pages/section-leader-tasks';
+import PendingSuggestionsPage from '@/pages/pending-suggestions';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -50,6 +51,7 @@ function App() {
                     <Route path="/pieces/:id" component={PieceViewer} />
                     <Route path="/section-leader/tasks" component={SectionLeaderTaskDashboard} />
                     <Route path="/section-leader/tasks/:taskId" component={SectionLeaderTaskDetail} />
+                    <Route path="/pending-suggestions" component={PendingSuggestionsPage} />
                     <Route component={NotFound} />
                   </Switch>
                 </AppLayout>
