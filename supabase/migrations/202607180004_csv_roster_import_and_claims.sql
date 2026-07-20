@@ -1,6 +1,9 @@
 -- Imported names are roster records, not memberships. A musician must be
 -- confirmed by a director before a record grants ensemble access.
-create table public.ensemble_roster_records (
+-- This migration was historically applied to Preview databases that already
+-- contained this table. Keep the original declaration for fresh replays, then
+-- converge an existing table on the same required columns and constraints.
+create table if not exists public.ensemble_roster_records (
   id uuid primary key default gen_random_uuid(),
   ensemble_id uuid not null references public.ensembles(id) on delete cascade,
   student_name text not null check (char_length(trim(student_name)) between 1 and 160),
@@ -21,17 +24,155 @@ create table public.ensemble_roster_records (
     on update cascade
 );
 
-create index ensemble_roster_records_ensemble_claim_idx
+alter table public.ensemble_roster_records
+  add column if not exists id uuid default gen_random_uuid(),
+  add column if not exists ensemble_id uuid,
+  add column if not exists student_name text,
+  add column if not exists normalized_name text,
+  add column if not exists grade text,
+  add column if not exists main_instrument text,
+  add column if not exists source text,
+  add column if not exists claim_status text default 'unclaimed',
+  add column if not exists claimed_user_id uuid,
+  add column if not exists claimed_at timestamptz,
+  add column if not exists reviewed_by uuid,
+  add column if not exists reviewed_at timestamptz,
+  add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+
+alter table public.ensemble_roster_records
+  alter column id set default gen_random_uuid(),
+  alter column claim_status set default 'unclaimed',
+  alter column created_at set default now(),
+  alter column updated_at set default now(),
+  alter column ensemble_id set not null,
+  alter column student_name set not null,
+  alter column normalized_name set not null,
+  alter column grade set not null,
+  alter column main_instrument set not null,
+  alter column source set not null,
+  alter column claim_status set not null,
+  alter column created_at set not null,
+  alter column updated_at set not null;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_pkey'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_pkey primary key (id);
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_student_name_check'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_student_name_check
+      check (char_length(trim(student_name)) between 1 and 160);
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_grade_check'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_grade_check
+      check (char_length(trim(grade)) between 1 and 32);
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_source_check'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_source_check
+      check (source in ('imported', 'unlisted'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_claim_status_check'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_claim_status_check
+      check (claim_status in ('unclaimed', 'pending', 'approved', 'rejected'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_ensemble_id_normalized_name_key'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_ensemble_id_normalized_name_key
+      unique (ensemble_id, normalized_name);
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_ensemble_id_fkey'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_ensemble_id_fkey
+      foreign key (ensemble_id) references public.ensembles(id) on delete cascade;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_claimed_user_id_fkey'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_claimed_user_id_fkey
+      foreign key (claimed_user_id) references public.profiles(id) on delete set null;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_reviewed_by_fkey'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_reviewed_by_fkey
+      foreign key (reviewed_by) references public.profiles(id) on delete set null;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.ensemble_roster_records'::regclass
+      and conname = 'ensemble_roster_records_ensemble_id_main_instrument_fkey'
+  ) then
+    alter table public.ensemble_roster_records
+      add constraint ensemble_roster_records_ensemble_id_main_instrument_fkey
+      foreign key (ensemble_id, main_instrument)
+      references public.ensemble_instruments (ensemble_id, name)
+      on update cascade;
+  end if;
+end;
+$$;
+
+create index if not exists ensemble_roster_records_ensemble_claim_idx
   on public.ensemble_roster_records (ensemble_id, claim_status);
-create index ensemble_roster_records_claimed_user_idx
+create index if not exists ensemble_roster_records_claimed_user_idx
   on public.ensemble_roster_records (claimed_user_id) where claimed_user_id is not null;
 
+drop trigger if exists roster_records_updated_at on public.ensemble_roster_records;
 create trigger roster_records_updated_at before update on public.ensemble_roster_records
   for each row execute function public.set_updated_at();
 
 alter table public.ensemble_roster_records enable row level security;
 grant select, insert, update, delete on public.ensemble_roster_records to authenticated;
 
+drop policy if exists "directors can manage ensemble roster records" on public.ensemble_roster_records;
 create policy "directors can manage ensemble roster records" on public.ensemble_roster_records
   for all using (public.is_ensemble_director(ensemble_id))
   with check (public.is_ensemble_director(ensemble_id));
@@ -104,7 +245,7 @@ $$;
 revoke all on function public.join_ensemble_by_code(text, text, text) from public;
 grant execute on function public.join_ensemble_by_code(text, text, text) to authenticated;
 
-create function public.review_ensemble_roster_claim(record_id_input uuid, approve_input boolean)
+create or replace function public.review_ensemble_roster_claim(record_id_input uuid, approve_input boolean)
 returns text language plpgsql security definer set search_path = public as $$
 declare
   record_row ensemble_roster_records%rowtype;
