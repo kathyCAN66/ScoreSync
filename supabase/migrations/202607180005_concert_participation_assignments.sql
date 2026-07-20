@@ -97,10 +97,12 @@ create policy "directors can remove concert participants" on public.concert_part
   );
 
 drop policy if exists "members can read concerts" on public.concerts;
+drop policy if exists "assigned musicians and directors can read concerts" on public.concerts;
 create policy "assigned musicians and directors can read concerts" on public.concerts
   for select using (public.can_access_concert(id));
 
 drop policy if exists "members can read pieces" on public.pieces;
+drop policy if exists "assigned musicians and directors can read pieces" on public.pieces;
 create policy "assigned musicians and directors can read pieces" on public.pieces
   for select using (public.can_access_concert(concert_id));
 
