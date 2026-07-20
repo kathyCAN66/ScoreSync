@@ -117,6 +117,7 @@ create policy "directors can manage ensemble instruments" on public.ensemble_ins
 -- Replace the join RPC so roster details are captured atomically and validated
 -- against the target ensemble's catalog.
 drop function if exists public.join_ensemble_by_code(text);
+drop function if exists public.join_ensemble_by_code(text, text, text);
 create function public.join_ensemble_by_code(
   code_input text,
   grade_input text,
