@@ -1,8 +1,24 @@
 -- Ensemble roster foundation: roster attributes are scoped to a membership,
 -- never to a user's global profile.
 
-alter table public.ensemble_memberships
-  rename column instrument to main_instrument;
+-- Fresh replays normally start with `instrument` from the library migration,
+-- while partially replayed/legacy schemas may already have `main_instrument`.
+-- Never overwrite either column when both exist.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'ensemble_memberships'
+      and column_name = 'instrument'
+  ) and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'ensemble_memberships'
+      and column_name = 'main_instrument'
+  ) then
+    alter table public.ensemble_memberships rename column instrument to main_instrument;
+  end if;
+end;
+$$;
 
 alter table public.ensemble_memberships
   add column if not exists grade text,
@@ -20,8 +36,10 @@ alter table public.ensemble_memberships
   drop constraint if exists ensemble_memberships_leadership_title_check,
   add constraint ensemble_memberships_leadership_title_check
     check (leadership_title is null or leadership_title in ('section_leader', 'principal')),
+  drop constraint if exists ensemble_memberships_grade_not_blank,
   add constraint ensemble_memberships_grade_not_blank
     check (grade is null or char_length(trim(grade)) between 1 and 32),
+  drop constraint if exists ensemble_memberships_main_instrument_not_blank,
   add constraint ensemble_memberships_main_instrument_not_blank
     check (main_instrument is null or char_length(trim(main_instrument)) between 1 and 120);
 
