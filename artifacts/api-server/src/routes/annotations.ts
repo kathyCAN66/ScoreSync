@@ -58,6 +58,14 @@ type DisseminationTarget = {
   targetPartId: string;
   sourcePartLabel: string;
 };
+type RecipientPlacement = {
+  targetPartId: string;
+  targetPartVersion: number;
+  pageNumber: number;
+  x: number;
+  y: number;
+};
+type GlobalPlacement = RecipientPlacement & { placedByName: string; placedById: string; updatedAt: string };
 
 function parseInput(body: unknown): AnnotationInput | null {
   const value = body as Record<string, unknown> | null;
@@ -121,7 +129,7 @@ function parseInput(body: unknown): AnnotationInput | null {
   };
 }
 
-function toAnnotation(row: any, disseminationTargets: DisseminationTarget[] = []) {
+function toAnnotation(row: any, disseminationTargets: DisseminationTarget[] = [], personalPlacements: RecipientPlacement[] = [], globalPlacements: GlobalPlacement[] = []) {
   const author = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
   return {
     id: row.id,
@@ -143,9 +151,31 @@ function toAnnotation(row: any, disseminationTargets: DisseminationTarget[] = []
     publishedFromAnnotationId: row.published_from_annotation_id,
     publishedFromCreatedAt: row.published_from_created_at,
     disseminationTargets,
+    personalPlacements,
+    globalPlacements,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parsePlacementInput(body: unknown) {
+  const value = body as Record<string, unknown> | null;
+  if (!value || typeof value !== "object") return null;
+  const input = {
+    targetPartId: value.targetPartId,
+    targetPartVersion: value.targetPartVersion,
+    pageNumber: value.pageNumber,
+    x: value.x,
+    y: value.y,
+  };
+  if (
+    typeof input.targetPartId !== "string" ||
+    typeof input.targetPartVersion !== "number" || !Number.isInteger(input.targetPartVersion) || input.targetPartVersion < 1 ||
+    typeof input.pageNumber !== "number" || !Number.isInteger(input.pageNumber) || input.pageNumber < 1 ||
+    typeof input.x !== "number" || input.x < 0 || input.x > 1 ||
+    typeof input.y !== "number" || input.y < 0 || input.y > 1
+  ) return null;
+  return input as { targetPartId: string; targetPartVersion: number; pageNumber: number; x: number; y: number };
 }
 
 function partLabel(part: any) {
@@ -168,6 +198,38 @@ async function annotationTargetMap(req: Parameters<typeof requestSupabase>[0], a
     targets.set(row.annotation_id, items);
   }
   return targets;
+}
+
+async function recipientPlacementMap(req: Parameters<typeof requestSupabase>[0], annotationIds: string[]) {
+  if (annotationIds.length === 0) return new Map<string, RecipientPlacement[]>();
+  const { data, error } = await requestSupabase(req)
+    .from("official_part_annotation_placements")
+    .select("annotation_id, target_part_id, target_part_version, page_number, normalized_x, normalized_y")
+    .in("annotation_id", annotationIds);
+  if (error) throw error;
+  const placements = new Map<string, RecipientPlacement[]>();
+  for (const row of data ?? []) {
+    const items = placements.get(row.annotation_id) ?? [];
+    items.push({ targetPartId: row.target_part_id, targetPartVersion: row.target_part_version, pageNumber: row.page_number, x: row.normalized_x, y: row.normalized_y });
+    placements.set(row.annotation_id, items);
+  }
+  return placements;
+}
+
+async function globalPlacementMap(req: Parameters<typeof requestSupabase>[0], annotationIds: string[]) {
+  if (annotationIds.length === 0) return new Map<string, GlobalPlacement[]>();
+  const { data, error } = await requestSupabase(req).from("official_part_annotation_global_placements")
+    .select("annotation_id, target_part_id, target_part_version, page_number, normalized_x, normalized_y, placed_by, updated_at, profiles!official_part_annotation_global_placements_placed_by_fkey(name)")
+    .in("annotation_id", annotationIds);
+  if (error) throw error;
+  const placements = new Map<string, GlobalPlacement[]>();
+  for (const row of data ?? []) {
+    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+    const items = placements.get(row.annotation_id) ?? [];
+    items.push({ targetPartId: row.target_part_id, targetPartVersion: row.target_part_version, pageNumber: row.page_number, x: row.normalized_x, y: row.normalized_y, placedById: row.placed_by, placedByName: profile?.name ?? "Unknown", updatedAt: row.updated_at });
+    placements.set(row.annotation_id, items);
+  }
+  return placements;
 }
 
 async function requireAccessiblePiece(
@@ -250,8 +312,9 @@ router.get("/pieces/:pieceId/annotations", async (req, res) => {
       .order("page_number")
       .order("created_at");
     if (error) throw error;
-    const targets = await annotationTargetMap(req, (data ?? []).map((row: any) => row.id));
-    res.json((data ?? []).map((row: any) => toAnnotation(row, targets.get(row.id))));
+    const ids = (data ?? []).map((row: any) => row.id);
+    const [targets, personalPlacements, globalPlacements] = await Promise.all([annotationTargetMap(req, ids), recipientPlacementMap(req, ids), globalPlacementMap(req, ids)]);
+    res.json((data ?? []).map((row: any) => toAnnotation(row, targets.get(row.id), personalPlacements.get(row.id), globalPlacements.get(row.id))));
   } catch (error) {
     sendDatabaseError(res, error);
   }
@@ -575,6 +638,102 @@ router.delete("/pieces/:pieceId/annotations/:annotationId/targets/:targetPartId"
     if (source.annotation.visibility !== "shared") { res.status(400).json({ error: "Share the annotation before changing target parts" }); return; }
     const { error } = await requestSupabase(req).from("official_part_annotation_targets")
       .delete().eq("annotation_id", source.annotation.id).eq("target_part_id", req.params.targetPartId);
+    if (error) throw error;
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+async function requirePlacementAnnotation(req: Parameters<typeof requestSupabase>[0], pieceId: string, annotationId: string) {
+  const { data, error } = await requestSupabase(req).from("official_part_annotations").select("id")
+    .eq("id", annotationId).eq("piece_id", pieceId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+router.post("/pieces/:pieceId/annotations/:annotationId/global-placement", async (req, res) => {
+  const input = parsePlacementInput(req.body);
+  if (!input) { res.status(400).json({ error: "Invalid placement input" }); return; }
+  try {
+    const context = await requireAccessiblePiece(req, res); if (!context) return;
+    if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    if (!await requirePlacementAnnotation(req, context.pieceId, req.params.annotationId)) { res.status(404).json({ error: "Shared annotation not found" }); return; }
+    const { data, error } = await requestSupabase(req).from("official_part_annotation_global_placements").insert({
+      annotation_id: req.params.annotationId, target_part_id: input.targetPartId, target_part_version: input.targetPartVersion,
+      page_number: input.pageNumber, normalized_x: input.x, normalized_y: input.y, placed_by: req.user!.id,
+    }).select("target_part_id, target_part_version, page_number, normalized_x, normalized_y, placed_by, updated_at, profiles!official_part_annotation_global_placements_placed_by_fkey(name)").single();
+    if (error) {
+      if ((error as { code?: string }).code === "23505") { res.status(409).json({ error: "Someone else placed this annotation first. Refresh to see the shared location." }); return; }
+      throw error;
+    }
+    const profile = Array.isArray((data as any).profiles) ? (data as any).profiles[0] : (data as any).profiles;
+    res.status(201).json({ targetPartId: data.target_part_id, targetPartVersion: data.target_part_version, pageNumber: data.page_number, x: data.normalized_x, y: data.normalized_y, placedById: data.placed_by, placedByName: profile?.name ?? "Unknown", updatedAt: data.updated_at });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/pieces/:pieceId/annotations/:annotationId/global-placement", async (req, res) => {
+  const input = parsePlacementInput(req.body);
+  if (!input) { res.status(400).json({ error: "Invalid placement input" }); return; }
+  try {
+    const context = await requireAccessiblePiece(req, res); if (!context) return;
+    if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    if (!await requirePlacementAnnotation(req, context.pieceId, req.params.annotationId)) { res.status(404).json({ error: "Shared annotation not found" }); return; }
+    const { data, error } = await requestSupabase(req).from("official_part_annotation_global_placements").update({
+      page_number: input.pageNumber, normalized_x: input.x, normalized_y: input.y, placed_by: req.user!.id, updated_at: new Date().toISOString(),
+    }).eq("annotation_id", req.params.annotationId).eq("target_part_id", input.targetPartId).eq("target_part_version", input.targetPartVersion)
+      .select("target_part_id").maybeSingle();
+    if (error) throw error;
+    if (!data) { res.status(404).json({ error: "Global placement not found or cannot be updated" }); return; }
+    res.status(204).end();
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.put("/pieces/:pieceId/annotations/:annotationId/placement", async (req, res) => {
+  const input = parsePlacementInput(req.body);
+  if (!input) { res.status(400).json({ error: "Invalid placement input" }); return; }
+  try {
+    const context = await requireAccessiblePiece(req, res);
+    if (!context) return;
+    if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    const supabase = requestSupabase(req);
+    const annotation = await requirePlacementAnnotation(req, context.pieceId, req.params.annotationId);
+    if (!annotation) { res.status(404).json({ error: "Shared annotation not found" }); return; }
+    const { data, error } = await supabase
+      .from("official_part_annotation_placements")
+      .upsert({
+        annotation_id: annotation.id,
+        recipient_id: req.user!.id,
+        target_part_id: input.targetPartId,
+        target_part_version: input.targetPartVersion,
+        page_number: input.pageNumber,
+        normalized_x: input.x,
+        normalized_y: input.y,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "annotation_id,recipient_id,target_part_id,target_part_version" })
+      .select("target_part_id, target_part_version, page_number, normalized_x, normalized_y")
+      .single();
+    if (error) throw error;
+    res.json({ targetPartId: data.target_part_id, targetPartVersion: data.target_part_version, pageNumber: data.page_number, x: data.normalized_x, y: data.normalized_y });
+  } catch (error) { sendDatabaseError(res, error); }
+});
+
+router.delete("/pieces/:pieceId/annotations/:annotationId/placement", async (req, res) => {
+  const targetPartId = req.body?.targetPartId;
+  const targetPartVersion = Number(req.body?.targetPartVersion);
+  if (typeof targetPartId !== "string" || !Number.isInteger(targetPartVersion) || targetPartVersion < 1) {
+    res.status(400).json({ error: "A target part and PDF version are required" }); return;
+  }
+  try {
+    const context = await requireAccessiblePiece(req, res);
+    if (!context) return;
+    if (context.archived) { res.status(403).json({ error: "Archived ensembles and concerts are read-only" }); return; }
+    if (!await requirePlacementAnnotation(req, context.pieceId, req.params.annotationId)) { res.status(404).json({ error: "Shared annotation not found" }); return; }
+    const { error } = await requestSupabase(req)
+      .from("official_part_annotation_placements")
+      .delete()
+      .eq("annotation_id", req.params.annotationId)
+      .eq("recipient_id", req.user!.id)
+      .eq("target_part_id", targetPartId)
+      .eq("target_part_version", targetPartVersion);
     if (error) throw error;
     res.status(204).end();
   } catch (error) { sendDatabaseError(res, error); }

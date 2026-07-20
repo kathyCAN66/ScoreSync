@@ -22,7 +22,11 @@ import type {
 import type {
   ActivityItem,
   Annotation,
+  AnnotationGlobalPlacement,
   AnnotationInput,
+  AnnotationPlacement,
+  AnnotationPlacementInput,
+  AnnotationPlacementTargetInput,
   AnnotationPreferences,
   AnnotationTargetsInput,
   AnnotationTargetsResponse,
@@ -5735,6 +5739,302 @@ export const useDeleteAnnotationTarget = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteAnnotationTargetMutationOptions(options));
+    }
+
+export const getUpsertAnnotationPlacementUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/placement`
+}
+
+/**
+ * @summary Place a shared cross-part annotation on the caller's current official PDF
+ */
+export const upsertAnnotationPlacement = async (pieceId: string,
+    annotationId: string,
+    annotationPlacementInput: AnnotationPlacementInput, options?: RequestInit): Promise<AnnotationPlacement> => {
+
+  return customFetch<AnnotationPlacement>(getUpsertAnnotationPlacementUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationPlacementInput)
+  }
+);}
+
+
+
+
+
+export const getUpsertAnnotationPlacementMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upsertAnnotationPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof upsertAnnotationPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext> => {
+
+const mutationKey = ['upsertAnnotationPlacement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof upsertAnnotationPlacement>>, {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}> = (props) => {
+          const {pieceId,annotationId,data} = props ?? {};
+
+          return  upsertAnnotationPlacement(pieceId,annotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpsertAnnotationPlacementMutationResult = NonNullable<Awaited<ReturnType<typeof upsertAnnotationPlacement>>>
+    export type UpsertAnnotationPlacementMutationBody = BodyType<AnnotationPlacementInput>
+    export type UpsertAnnotationPlacementMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Place a shared cross-part annotation on the caller's current official PDF
+ */
+export const useUpsertAnnotationPlacement = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof upsertAnnotationPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof upsertAnnotationPlacement>>,
+        TError,
+        {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>},
+        TContext
+      > => {
+      return useMutation(getUpsertAnnotationPlacementMutationOptions(options));
+    }
+
+export const getDeleteAnnotationPlacementUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/placement`
+}
+
+/**
+ * @summary Remove the caller's placement for a shared cross-part annotation
+ */
+export const deleteAnnotationPlacement = async (pieceId: string,
+    annotationId: string,
+    annotationPlacementTargetInput: AnnotationPlacementTargetInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteAnnotationPlacementUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationPlacementTargetInput)
+  }
+);}
+
+
+
+
+
+export const getDeleteAnnotationPlacementMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotationPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementTargetInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotationPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementTargetInput>}, TContext> => {
+
+const mutationKey = ['deleteAnnotationPlacement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAnnotationPlacement>>, {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementTargetInput>}> = (props) => {
+          const {pieceId,annotationId,data} = props ?? {};
+
+          return  deleteAnnotationPlacement(pieceId,annotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAnnotationPlacementMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAnnotationPlacement>>>
+    export type DeleteAnnotationPlacementMutationBody = BodyType<AnnotationPlacementTargetInput>
+    export type DeleteAnnotationPlacementMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Remove the caller's placement for a shared cross-part annotation
+ */
+export const useDeleteAnnotationPlacement = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnotationPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementTargetInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAnnotationPlacement>>,
+        TError,
+        {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementTargetInput>},
+        TContext
+      > => {
+      return useMutation(getDeleteAnnotationPlacementMutationOptions(options));
+    }
+
+export const getCreateAnnotationGlobalPlacementUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/global-placement`
+}
+
+/**
+ * @summary Confirm the first shared placement for everyone with access to a target official part
+ */
+export const createAnnotationGlobalPlacement = async (pieceId: string,
+    annotationId: string,
+    annotationPlacementInput: AnnotationPlacementInput, options?: RequestInit): Promise<AnnotationGlobalPlacement> => {
+
+  return customFetch<AnnotationGlobalPlacement>(getCreateAnnotationGlobalPlacementUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationPlacementInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAnnotationGlobalPlacementMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnotationGlobalPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAnnotationGlobalPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext> => {
+
+const mutationKey = ['createAnnotationGlobalPlacement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAnnotationGlobalPlacement>>, {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}> = (props) => {
+          const {pieceId,annotationId,data} = props ?? {};
+
+          return  createAnnotationGlobalPlacement(pieceId,annotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAnnotationGlobalPlacementMutationResult = NonNullable<Awaited<ReturnType<typeof createAnnotationGlobalPlacement>>>
+    export type CreateAnnotationGlobalPlacementMutationBody = BodyType<AnnotationPlacementInput>
+    export type CreateAnnotationGlobalPlacementMutationError = ErrorType<void>
+
+    /**
+ * @summary Confirm the first shared placement for everyone with access to a target official part
+ */
+export const useCreateAnnotationGlobalPlacement = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnotationGlobalPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAnnotationGlobalPlacement>>,
+        TError,
+        {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAnnotationGlobalPlacementMutationOptions(options));
+    }
+
+export const getUpdateAnnotationGlobalPlacementUrl = (pieceId: string,
+    annotationId: string,) => {
+
+
+
+
+  return `/api/pieces/${pieceId}/annotations/${annotationId}/global-placement`
+}
+
+/**
+ * @summary Update a global placement when the caller has role-authorized correction access
+ */
+export const updateAnnotationGlobalPlacement = async (pieceId: string,
+    annotationId: string,
+    annotationPlacementInput: AnnotationPlacementInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getUpdateAnnotationGlobalPlacementUrl(pieceId,annotationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(annotationPlacementInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAnnotationGlobalPlacementMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnotationGlobalPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAnnotationGlobalPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext> => {
+
+const mutationKey = ['updateAnnotationGlobalPlacement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAnnotationGlobalPlacement>>, {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}> = (props) => {
+          const {pieceId,annotationId,data} = props ?? {};
+
+          return  updateAnnotationGlobalPlacement(pieceId,annotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAnnotationGlobalPlacementMutationResult = NonNullable<Awaited<ReturnType<typeof updateAnnotationGlobalPlacement>>>
+    export type UpdateAnnotationGlobalPlacementMutationBody = BodyType<AnnotationPlacementInput>
+    export type UpdateAnnotationGlobalPlacementMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update a global placement when the caller has role-authorized correction access
+ */
+export const useUpdateAnnotationGlobalPlacement = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnotationGlobalPlacement>>, TError,{pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAnnotationGlobalPlacement>>,
+        TError,
+        {pieceId: string;annotationId: string;data: BodyType<AnnotationPlacementInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateAnnotationGlobalPlacementMutationOptions(options));
     }
 
 export const getGetAnnotationPreferencesUrl = () => {

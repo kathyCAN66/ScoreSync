@@ -8,6 +8,10 @@ import {
   useGetAnnotationTargets,
   useListAnnotations,
   usePublishAnnotations,
+  useUpsertAnnotationPlacement,
+  useDeleteAnnotationPlacement,
+  useCreateAnnotationGlobalPlacement,
+  useUpdateAnnotationGlobalPlacement,
   useUpdateAnnotation,
   useUpdateAnnotationPreferences,
   type Annotation,
@@ -158,6 +162,9 @@ export function OfficialPartAnnotationViewer({
   const [emphasizedSidebarId, setEmphasizedSidebarId] = useState<string | null>(
     null,
   );
+  const [placementAnnotationId, setPlacementAnnotationId] = useState<string | null>(null);
+  const [placementMode, setPlacementMode] = useState<"personal" | "global-create" | "global-update">("personal");
+  const [globalPlacementConfirmation, setGlobalPlacementConfirmation] = useState<{ id: string; update: boolean } | null>(null);
   const markerEmphasisTimerRef = useRef<number | null>(null);
   const sidebarEmphasisTimerRef = useRef<number | null>(null);
   const sidebarEntryRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -172,6 +179,10 @@ export function OfficialPartAnnotationViewer({
   const publishAnnotations = usePublishAnnotations();
   const addAnnotationTargets = useAddAnnotationTargets();
   const deleteAnnotationTarget = useDeleteAnnotationTarget();
+  const upsertAnnotationPlacement = useUpsertAnnotationPlacement();
+  const deleteAnnotationPlacement = useDeleteAnnotationPlacement();
+  const createAnnotationGlobalPlacement = useCreateAnnotationGlobalPlacement();
+  const updateAnnotationGlobalPlacement = useUpdateAnnotationGlobalPlacement();
   const { data: annotationTargets, refetch: refetchAnnotationTargets } = useGetAnnotationTargets(
     pieceId,
     shareAnnotationId ?? "",
@@ -201,10 +212,27 @@ export function OfficialPartAnnotationViewer({
       ),
     [annotations, target],
   );
-  const isSidebarOnlyShare = (note: Annotation) =>
+  const isCrossPartShare = (note: Annotation) =>
     target.kind === "official_part" &&
     note.officialPartId !== target.id &&
     note.disseminationTargets.some((share) => share.targetPartId === target.id);
+  const personalPlacement = (note: Annotation) =>
+    target.kind === "official_part"
+      ? note.personalPlacements.find(
+          (placement) =>
+            placement.targetPartId === target.id &&
+            placement.targetPartVersion === target.versionNumber,
+        )
+      : undefined;
+  const globalPlacement = (note: Annotation) =>
+    target.kind === "official_part"
+      ? note.globalPlacements.find(
+          (placement) => placement.targetPartId === target.id && placement.targetPartVersion === target.versionNumber,
+        )
+      : undefined;
+  const isSidebarOnlyShare = (note: Annotation) =>
+    isCrossPartShare(note) && !personalPlacement(note) && !globalPlacement(note);
+  const markerPosition = (note: Annotation) => personalPlacement(note) ?? globalPlacement(note) ?? note;
   const sharedFromLabel = (note: Annotation) =>
     target.kind === "official_part"
       ? note.disseminationTargets.find((share) => share.targetPartId === target.id)
@@ -259,6 +287,8 @@ export function OfficialPartAnnotationViewer({
     signedUrlRetryRef.current = 0;
     setPdfError(null);
     setSelectedForPublish([]);
+    setPlacementAnnotationId(null);
+    setGlobalPlacementConfirmation(null);
   }, [target.kind, target.versionNumber, isPart ? target.id : "conductor"]);
   useEffect(() => {
     setPdfUrl(target.signedUrl);
@@ -312,16 +342,16 @@ export function OfficialPartAnnotationViewer({
           container.appendChild(pageBox);
           await page.render({ canvas, viewport }).promise;
           if (cancelled) return;
-          if (interactionMode === "annotate") {
+          if (interactionMode === "annotate" || placementAnnotationId) {
             const overlay = document.createElement("button");
             let pointerStart: { x: number; y: number; at: number } | null =
               null;
             overlay.type = "button";
-            overlay.className =
-              "absolute inset-0 z-0 h-full w-full cursor-crosshair bg-transparent";
+            overlay.className = "absolute inset-0 z-0 h-full w-full bg-transparent" +
+              (placementAnnotationId ? " cursor-cell" : " cursor-crosshair");
             overlay.setAttribute(
               "aria-label",
-              `Add annotation on page ${pageNumber}`,
+              placementAnnotationId ? `Place shared annotation on page ${pageNumber}` : `Add annotation on page ${pageNumber}`,
             );
             overlay.onpointerdown = (event) => {
               pointerStart = {
@@ -337,10 +367,18 @@ export function OfficialPartAnnotationViewer({
                 Math.hypot(event.clientX - start.x, event.clientY - start.y) >
                   8 ||
                 Date.now() - start.at > 450 ||
-                (newVisibility === "personal" ? !canPersonal : !canShared)
+                (placementAnnotationId
+                  ? false
+                  : newVisibility === "personal" ? !canPersonal : !canShared)
               )
                 return;
               const rect = overlay.getBoundingClientRect();
+              if (placementAnnotationId) {
+                void savePlacement(placementAnnotationId, pageNumber,
+                  (event.clientX - rect.left) / rect.width,
+                  (event.clientY - rect.top) / rect.height);
+                return;
+              }
               setDraft({
                 pageNumber,
                 x: (event.clientX - rect.left) / rect.width,
@@ -405,6 +443,8 @@ export function OfficialPartAnnotationViewer({
     canPersonal,
     canShared,
     interactionMode,
+    placementAnnotationId,
+    placementMode,
     newVisibility,
     onRefreshSignedUrl,
     pdfUrl,
@@ -421,8 +461,9 @@ export function OfficialPartAnnotationViewer({
       .forEach((marker) => marker.remove());
     for (const note of visibleAnnotations) {
       if (isSidebarOnlyShare(note)) continue;
+      const position = markerPosition(note);
       const page = container.querySelector<HTMLElement>(
-        `[data-page="${note.pageNumber}"]`,
+        `[data-page="${position.pageNumber}"]`,
       );
       if (!page) continue;
       const marker = document.createElement("button");
@@ -432,13 +473,13 @@ export function OfficialPartAnnotationViewer({
       marker.textContent = note.type === "symbol" ? note.value : "●";
       marker.title = `M. ${note.measureNumber}: ${note.value}`;
       marker.className = `absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-white font-bold shadow-md transition-transform duration-150 ${note.type === "symbol" ? "px-1.5 text-lg" : "px-1 text-sm"} ${emphasizedMarkerId === note.id ? "scale-150 ring-2 ring-slate-700" : ""} cursor-pointer`;
-      marker.style.left = `${note.x * 100}%`;
-      marker.style.top = `${note.y * 100}%`;
+      marker.style.left = `${position.x * 100}%`;
+      marker.style.top = `${position.y * 100}%`;
       marker.style.color = displayColor(note);
       marker.style.backgroundColor = "white";
       marker.style.borderColor = displayColor(note);
       marker.onclick = () => {
-        if (interactionMode === "annotate" && note.authorId === userId) {
+        if (interactionMode === "annotate" && note.authorId === userId && !isCrossPartShare(note)) {
           setNewVisibility(note.visibility);
           setDraft({
             id: note.id,
@@ -463,6 +504,42 @@ export function OfficialPartAnnotationViewer({
     userId,
     visibleAnnotations,
   ]);
+
+  async function savePlacement(annotationId: string, pageNumber: number, x: number, y: number) {
+    if (!isPart) return;
+    try {
+      const data = { targetPartId: target.id, targetPartVersion: target.versionNumber, pageNumber, x, y };
+      if (placementMode === "global-create") {
+        await createAnnotationGlobalPlacement.mutateAsync({ pieceId, annotationId, data });
+      } else if (placementMode === "global-update") {
+        await updateAnnotationGlobalPlacement.mutateAsync({ pieceId, annotationId, data });
+      } else {
+        await upsertAnnotationPlacement.mutateAsync({ pieceId, annotationId, data });
+      }
+      setPlacementAnnotationId(null);
+      setPlacementMode("personal");
+      await refetch();
+      toast.success(placementMode === "personal" ? "Your placement was saved." : "Shared placement was saved.");
+    } catch (error) {
+      setPlacementAnnotationId(null);
+      toast.error(error instanceof Error ? error.message : "Could not save placement. Refresh to see the latest shared location.");
+    }
+  }
+  async function removePlacement(annotationId: string) {
+    if (!isPart) return;
+    try {
+      await deleteAnnotationPlacement.mutateAsync({
+        pieceId,
+        annotationId,
+        data: { targetPartId: target.id, targetPartVersion: target.versionNumber },
+      });
+      setPlacementAnnotationId(null);
+      await refetch();
+      toast.success("Your placement was removed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove your placement.");
+    }
+  }
 
   async function save() {
     if (!draft || !draft.value.trim() || !/^\d+$/.test(draft.measureNumber)) {
@@ -574,7 +651,7 @@ export function OfficialPartAnnotationViewer({
   }
   function openSidebarAnnotation(note: Annotation) {
     if (isSidebarOnlyShare(note)) return;
-    if (interactionMode === "annotate" && note.authorId === userId) {
+    if (interactionMode === "annotate" && note.authorId === userId && !isCrossPartShare(note)) {
       setNewVisibility(note.visibility);
       setDraft({
         id: note.id,
@@ -768,7 +845,9 @@ export function OfficialPartAnnotationViewer({
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            {interactionMode === "annotate"
+            {placementAnnotationId
+              ? "Choose the exact location for the shared note, then click once on the PDF."
+              : interactionMode === "annotate"
               ? "Click a blank location to add a note, or a marker to edit your note."
               : "Scroll, zoom, and read."}
           </p>
@@ -838,7 +917,11 @@ export function OfficialPartAnnotationViewer({
           ) : (
             visibleAnnotations.map((note) => {
               const sidebarOnly = isSidebarOnlyShare(note);
-              const canEdit = note.authorId === userId && !sidebarOnly;
+              const crossPartShare = isCrossPartShare(note);
+              const personal = personalPlacement(note);
+              const global = globalPlacement(note);
+              const canUpdateGlobal = isDirector || isSectionLeader || note.authorId === userId;
+              const canEdit = note.authorId === userId && !sidebarOnly && !crossPartShare;
               return (
                 <article
                   key={note.id}
@@ -851,7 +934,11 @@ export function OfficialPartAnnotationViewer({
                 >
                   <div className="flex items-start gap-1">
                     <p className="min-w-0 flex-1 font-medium">
-                      {sidebarOnly ? `Shared note · M. ${note.measureNumber}` : `M. ${note.measureNumber} · p. ${note.pageNumber}`}
+                      {sidebarOnly
+                        ? `Shared note · M. ${note.measureNumber}`
+                        : crossPartShare && (personal ?? global)
+                          ? `M. ${note.measureNumber} · p. ${(personal ?? global)!.pageNumber}`
+                          : `M. ${note.measureNumber} · p. ${note.pageNumber}`}
                     </p>
                     {canEdit && (
                       <span className="flex">
@@ -900,8 +987,26 @@ export function OfficialPartAnnotationViewer({
                     {note.publishedFromAnnotationId ? " · Published copy" : ""}
                   </p>
                   {sidebarOnly && (
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-primary">
+                        Shared from {sharedFromLabel(note)} · source p. {note.pageNumber}
+                      </p>
+                      <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                        Needs placement
+                      </span>
+                    </div>
+                  )}
+                  {crossPartShare && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs" onClick={(event) => event.stopPropagation()}>
+                      {!global && <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setGlobalPlacementConfirmation({ id: note.id, update: false })}>Place for everyone</Button>}
+                      {global && canUpdateGlobal && <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setGlobalPlacementConfirmation({ id: note.id, update: true })}>Update global placement</Button>}
+                      <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => { setPlacementMode("personal"); setPlacementAnnotationId(note.id); }}>{personal ? "Move my placement" : "Set my placement"}</Button>
+                      {personal && <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs text-destructive" onClick={() => void removePlacement(note.id)}>Remove my placement</Button>}
+                    </div>
+                  )}
+                  {crossPartShare && (personal ?? global) && (
                     <p className="mt-1 text-xs font-medium text-primary">
-                      Shared from {sharedFromLabel(note)} · source p. {note.pageNumber}
+                      Shared from {sharedFromLabel(note)} · placed on p. {(personal ?? global)!.pageNumber}{personal ? " · your placement" : global ? ` · updated by ${global.placedByName}` : ""}
                     </p>
                   )}
                 </article>
@@ -995,7 +1100,7 @@ export function OfficialPartAnnotationViewer({
                   </div>
                   {newVisibility === "shared" && (
                     <div className="space-y-2 pt-1">
-                      <p className="text-xs text-muted-foreground">Optional: share to other uploaded official parts. These notes are sidebar-only on another PDF until placement support arrives.</p>
+                      <p className="text-xs text-muted-foreground">Optional: share to other uploaded official parts. Recipients can place each shared note on their own PDF.</p>
                       {draft.id && editingAnnotationTargets?.targets.map((part) => (
                         <div key={part.partId} className="flex items-center justify-between gap-2 rounded border p-2 text-xs">
                           <span>{part.label}</span>
@@ -1177,7 +1282,7 @@ export function OfficialPartAnnotationViewer({
           <DialogHeader>
             <DialogTitle>Share to parts</DialogTitle>
             <DialogDescription>
-              Shares appear as sidebar-only notes on other PDFs. Their source PDF marker and coordinates are never copied.
+              Shares start as sidebar-only notes on other PDFs. Source coordinates are never copied; an eligible viewer can establish a shared target location, and recipients may keep private overrides.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -1249,6 +1354,27 @@ export function OfficialPartAnnotationViewer({
             >
               Delete annotation
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={Boolean(globalPlacementConfirmation)} onOpenChange={(open) => { if (!open) setGlobalPlacementConfirmation(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{globalPlacementConfirmation?.update ? "Update global placement?" : "Place for everyone?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {globalPlacementConfirmation?.update
+                ? "Your next deliberate PDF click will update the shared location for everyone allowed to view this official part."
+                : "Your next deliberate PDF click will create the shared location visible to everyone allowed to view this official part. The first confirmed placement wins."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => {
+              if (!globalPlacementConfirmation) return;
+              setPlacementMode(globalPlacementConfirmation.update ? "global-update" : "global-create");
+              setPlacementAnnotationId(globalPlacementConfirmation.id);
+              setGlobalPlacementConfirmation(null);
+            }}>Continue</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

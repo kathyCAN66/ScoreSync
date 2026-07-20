@@ -864,6 +864,20 @@ export interface AnnotationDisseminationTarget {
   sourcePartLabel: string;
 }
 
+export interface AnnotationPlacement {
+  targetPartId: string;
+  targetPartVersion: number;
+  pageNumber: number;
+  x: number;
+  y: number;
+}
+
+export type AnnotationGlobalPlacement = AnnotationPlacement & {
+  placedById: string;
+  placedByName: string;
+  updatedAt: string;
+};
+
 export interface Annotation {
   id: string;
   pieceId: string;
@@ -887,6 +901,9 @@ export interface Annotation {
   /** @nullable */
   publishedFromCreatedAt: string | null;
   disseminationTargets: AnnotationDisseminationTarget[];
+  /** Private placements belonging only to the current caller */
+  personalPlacements: AnnotationPlacement[];
+  globalPlacements: AnnotationGlobalPlacement[];
   createdAt: string;
   updatedAt: string;
 }
@@ -936,6 +953,13 @@ export interface PublishAnnotationsInput {
      * @maxItems 100
      */
   annotationIds: string[];
+}
+
+export type AnnotationPlacementInput = AnnotationPlacement;
+
+export interface AnnotationPlacementTargetInput {
+  targetPartId: string;
+  targetPartVersion: number;
 }
 
 export interface AnnotationTargetPart {

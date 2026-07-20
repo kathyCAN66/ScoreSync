@@ -1187,6 +1187,62 @@ paths:
       responses:
         "204": { description: Removed }
 
+  /pieces/{pieceId}/annotations/{annotationId}/placement:
+    put:
+      operationId: upsertAnnotationPlacement
+      tags: [annotations]
+      summary: Place a shared cross-part annotation on the caller's current official PDF
+      parameters:
+        - { name: pieceId, in: path, required: true, schema: { type: string } }
+        - { name: annotationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnotationPlacementInput" }
+      responses:
+        "200": { description: Saved placement, content: { application/json: { schema: { $ref: "#/components/schemas/AnnotationPlacement" } } } }
+    delete:
+      operationId: deleteAnnotationPlacement
+      tags: [annotations]
+      summary: Remove the caller's placement for a shared cross-part annotation
+      parameters:
+        - { name: pieceId, in: path, required: true, schema: { type: string } }
+        - { name: annotationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnotationPlacementTargetInput" }
+      responses:
+        "204": { description: Removed }
+
+  /pieces/{pieceId}/annotations/{annotationId}/global-placement:
+    post:
+      operationId: createAnnotationGlobalPlacement
+      tags: [annotations]
+      summary: Confirm the first shared placement for everyone with access to a target official part
+      parameters:
+        - { name: pieceId, in: path, required: true, schema: { type: string } }
+        - { name: annotationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AnnotationPlacementInput" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AnnotationGlobalPlacement" } } } }
+        "409": { description: Another eligible viewer placed the annotation first }
+    put:
+      operationId: updateAnnotationGlobalPlacement
+      tags: [annotations]
+      summary: Update a global placement when the caller has role-authorized correction access
+      parameters:
+        - { name: pieceId, in: path, required: true, schema: { type: string } }
+        - { name: annotationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AnnotationPlacementInput" } } }
+      responses: { "204": { description: Updated } }
+
   /annotation-preferences:
     get:
       operationId: getAnnotationPreferences
@@ -2154,7 +2210,7 @@ components:
     # ── Annotations ──
     Annotation:
       type: object
-      required: [id, pieceId, targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, publishedFromAnnotationId, publishedFromCreatedAt, disseminationTargets, createdAt, updatedAt]
+      required: [id, pieceId, targetKind, officialPartId, officialPartVersion, pageNumber, x, y, measureNumber, type, value, color, visibility, authorId, authorName, authorRole, publishedFromAnnotationId, publishedFromCreatedAt, disseminationTargets, personalPlacements, globalPlacements, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2200,6 +2256,13 @@ components:
         disseminationTargets:
           type: array
           items: { $ref: "#/components/schemas/AnnotationDisseminationTarget" }
+        personalPlacements:
+          type: array
+          description: Private placements belonging only to the current caller
+          items: { $ref: "#/components/schemas/AnnotationPlacement" }
+        globalPlacements:
+          type: array
+          items: { $ref: "#/components/schemas/AnnotationGlobalPlacement" }
         createdAt:
           type: string
           format: date-time
@@ -2253,6 +2316,37 @@ components:
       properties:
         targetPartId: { type: string }
         sourcePartLabel: { type: string }
+
+    AnnotationPlacement:
+      type: object
+      required: [targetPartId, targetPartVersion, pageNumber, x, y]
+      properties:
+        targetPartId: { type: string }
+        targetPartVersion: { type: integer }
+        pageNumber: { type: integer }
+        x: { type: number }
+        y: { type: number }
+
+    AnnotationPlacementInput:
+      allOf:
+        - $ref: "#/components/schemas/AnnotationPlacement"
+
+    AnnotationGlobalPlacement:
+      allOf:
+        - $ref: "#/components/schemas/AnnotationPlacement"
+        - type: object
+          required: [placedById, placedByName, updatedAt]
+          properties:
+            placedById: { type: string }
+            placedByName: { type: string }
+            updatedAt: { type: string, format: date-time }
+
+    AnnotationPlacementTargetInput:
+      type: object
+      required: [targetPartId, targetPartVersion]
+      properties:
+        targetPartId: { type: string }
+        targetPartVersion: { type: integer }
 
     AnnotationTargetPart:
       type: object
