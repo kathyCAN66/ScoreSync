@@ -2,6 +2,7 @@
 -- deletion only at the same scope as PDF visibility/management.
 
 drop policy if exists "directors can create activity" on public.activity_events;
+drop policy if exists "directors and uploaders can create file activity" on public.activity_events;
 create policy "directors and uploaders can create file activity"
   on public.activity_events for insert to authenticated with check (
     actor_id = auth.uid()
