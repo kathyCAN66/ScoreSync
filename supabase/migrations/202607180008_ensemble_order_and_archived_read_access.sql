@@ -9,6 +9,7 @@ create table if not exists public.ensemble_dashboard_orders (
 create index if not exists ensemble_dashboard_orders_user_position_idx on public.ensemble_dashboard_orders (user_id, position);
 alter table public.ensemble_dashboard_orders enable row level security;
 grant select, insert, update, delete on public.ensemble_dashboard_orders to authenticated;
+drop policy if exists "directors manage their dashboard order" on public.ensemble_dashboard_orders;
 create policy "directors manage their dashboard order" on public.ensemble_dashboard_orders
   for all using (user_id = auth.uid() and exists (select 1 from public.profiles where id = auth.uid() and role = 'director'))
   with check (user_id = auth.uid() and exists (select 1 from public.profiles where id = auth.uid() and role = 'director'));
@@ -31,6 +32,7 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 
 drop policy if exists "members can read active ensembles and directors can read archived" on public.ensembles;
+drop policy if exists "current members can read ensembles including archived" on public.ensembles;
 create policy "current members can read ensembles including archived" on public.ensembles
   for select using (owner_id = auth.uid() or public.is_ensemble_member(id));
 
