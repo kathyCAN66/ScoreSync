@@ -91,16 +91,22 @@ alter table public.official_piece_parts enable row level security;
 alter table public.official_part_assignments enable row level security;
 grant select, insert, update, delete on public.official_conductor_scores, public.official_piece_parts, public.official_part_assignments to authenticated;
 
+drop policy if exists "directors manage official conductor scores" on public.official_conductor_scores;
 create policy "directors manage official conductor scores" on public.official_conductor_scores
   for all to authenticated using (public.can_manage_official_piece_sources(piece_id)) with check (public.can_manage_official_piece_sources(piece_id));
+drop policy if exists "official parts are visible only to directors or assignees" on public.official_piece_parts;
 create policy "official parts are visible only to directors or assignees" on public.official_piece_parts
   for select to authenticated using (public.can_read_official_part(id));
+drop policy if exists "directors manage official parts" on public.official_piece_parts;
 create policy "directors manage official parts" on public.official_piece_parts
   for all to authenticated using (public.can_manage_official_piece_sources(piece_id)) with check (public.can_manage_official_piece_sources(piece_id));
+drop policy if exists "directors read assignment rosters" on public.official_part_assignments;
 create policy "directors read assignment rosters" on public.official_part_assignments
   for select to authenticated using (public.can_manage_official_piece_sources(piece_id));
+drop policy if exists "musicians read only their own official assignment" on public.official_part_assignments;
 create policy "musicians read only their own official assignment" on public.official_part_assignments
   for select to authenticated using (exists (select 1 from public.ensemble_memberships m where m.id = membership_id and m.user_id = auth.uid()));
+drop policy if exists "directors manage official assignments" on public.official_part_assignments;
 create policy "directors manage official assignments" on public.official_part_assignments
   for all to authenticated using (public.can_manage_official_piece_sources(piece_id)) with check (public.can_manage_official_piece_sources(piece_id) and assigned_by = auth.uid());
 
