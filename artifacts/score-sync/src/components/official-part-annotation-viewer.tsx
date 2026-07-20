@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useCreateAnnotation,
   useAddAnnotationTargets,
+  useDeleteAnnotation,
   useDeleteAnnotationTarget,
   useGetAnnotationPreferences,
   useGetAnnotationTargets,
@@ -78,7 +79,7 @@ const PERSONAL_COLORS = [
 ];
 const SYMBOLS = ["●", "▲", "★", "!", "?", "↗", "↘"];
 const DIRECTOR_SHARED_COLOR = "#2563eb";
-const SECTION_LEADER_SHARED_COLOR = "#15803d";
+const SECTION_LEADER_SHARED_COLOR = "#16a34a";
 const defaultFilters: VisibilityFilters = {
   myPersonal: true,
   myShared: true,
@@ -147,6 +148,7 @@ export function OfficialPartAnnotationViewer({
   const [manageOpen, setManageOpen] = useState(false);
   const [selectedForPublish, setSelectedForPublish] = useState<string[]>([]);
   const [unpublishId, setUnpublishId] = useState<string | null>(null);
+  const [deleteAnnotationId, setDeleteAnnotationId] = useState<string | null>(null);
   const [shareAnnotationId, setShareAnnotationId] = useState<string | null>(null);
   const [selectedTargetPartIds, setSelectedTargetPartIds] = useState<string[]>([]);
   const [draftTargetPartIds, setDraftTargetPartIds] = useState<string[]>([]);
@@ -165,6 +167,7 @@ export function OfficialPartAnnotationViewer({
   const { data: preferences } = useGetAnnotationPreferences();
   const createAnnotation = useCreateAnnotation();
   const updateAnnotation = useUpdateAnnotation();
+  const deleteAnnotation = useDeleteAnnotation();
   const updatePreferences = useUpdateAnnotationPreferences();
   const publishAnnotations = usePublishAnnotations();
   const addAnnotationTargets = useAddAnnotationTargets();
@@ -620,6 +623,19 @@ export function OfficialPartAnnotationViewer({
       );
     }
   }
+  async function removeAnnotation() {
+    if (!deleteAnnotationId) return;
+    try {
+      await deleteAnnotation.mutateAsync({ pieceId, annotationId: deleteAnnotationId });
+      setDeleteAnnotationId(null);
+      setDraft(null);
+      setDraftTargetPartIds([]);
+      await refetch();
+      toast.success("Annotation deleted.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete annotation.");
+    }
+  }
   async function addTargets() {
     if (!shareAnnotationId || selectedTargetPartIds.length === 0) return;
     try {
@@ -838,6 +854,7 @@ export function OfficialPartAnnotationViewer({
                       {sidebarOnly ? `Shared note · M. ${note.measureNumber}` : `M. ${note.measureNumber} · p. ${note.pageNumber}`}
                     </p>
                     {canEdit && (
+                      <span className="flex">
                       <Button
                         size="icon"
                         variant="ghost"
@@ -861,6 +878,19 @@ export function OfficialPartAnnotationViewer({
                       >
                         <Pencil className="h-3 w-3" />
                       </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-6 w-6 text-destructive"
+                        aria-label="Delete annotation"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setDeleteAnnotationId(note.id);
+                        }}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                      </span>
                     )}
                   </div>
                   <p className="mt-1 break-words">{note.value}</p>
@@ -990,6 +1020,16 @@ export function OfficialPartAnnotationViewer({
             </div>
           )}
           <DialogFooter>
+            {draft?.id && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => setDeleteAnnotationId(draft.id!)}
+              >
+                <Trash2 className="mr-1 h-4 w-4" />
+                Delete
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -1184,6 +1224,30 @@ export function OfficialPartAnnotationViewer({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => void unpublish()}>
               Unpublish
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={Boolean(deleteAnnotationId)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteAnnotationId(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this annotation?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the annotation and every target share.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => void removeAnnotation()}
+            >
+              Delete annotation
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -219,6 +219,25 @@ async function authorRole(
   return data === "section_leader" ? "section_leader" : "musician";
 }
 
+/** The sharing authority is always scoped to this piece's ensemble and part.
+ * `is_active_section_leader_for_part` verifies the membership title, ensemble,
+ * concert participation/delegation, and matching instrument in the database. */
+async function sharingAuthority(
+  req: Parameters<typeof requestSupabase>[0],
+  context: Awaited<ReturnType<typeof requireAccessiblePiece>> extends infer T ? Exclude<T, null> : never,
+  targetKind: "official_part" | "conductor_score",
+  officialPartId: string | null,
+): Promise<"director" | "section_leader" | null> {
+  if (context.membership.role === "director") return "director";
+  if (targetKind !== "official_part" || !officialPartId) return null;
+  const { data, error } = await requestSupabase(req).rpc(
+    "is_active_section_leader_for_part",
+    { target_part_id: officialPartId },
+  );
+  if (error) throw error;
+  return data ? "section_leader" : null;
+}
+
 router.get("/pieces/:pieceId/annotations", async (req, res) => {
   try {
     const context = await requireAccessiblePiece(req, res);
@@ -262,12 +281,19 @@ router.post("/pieces/:pieceId/annotations", async (req, res) => {
       });
       return;
     }
+    const sharedAuthority = input.visibility === "shared"
+      ? await sharingAuthority(req, context, input.targetKind, input.officialPartId)
+      : null;
+    if (input.visibility === "shared" && !sharedAuthority) {
+      res.status(403).json({ error: "Only directors and active section leaders may share annotations for this part" });
+      return;
+    }
     const role =
       input.targetKind === "conductor_score"
         ? "director"
         : input.visibility === "personal"
         ? "musician"
-        : await authorRole(req, context.membership.role, input.officialPartId);
+        : sharedAuthority!;
     const authorRoleValue =
       input.visibility === "personal"
         ? context.membership.role === "director"
@@ -354,10 +380,12 @@ router.put("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
       return;
     }
     const sharedRole = input.visibility === "shared"
-      ? current.target_kind === "conductor_score"
-        ? "director"
-        : await authorRole(req, context.membership.role, current.official_part_id)
+      ? await sharingAuthority(req, context, current.target_kind, current.official_part_id)
       : current.author_role;
+    if (input.visibility === "shared" && !sharedRole) {
+      res.status(403).json({ error: "Only directors and active section leaders may share annotations for this part" });
+      return;
+    }
     const { data, error } = await supabase
       .from("official_part_annotations")
       .update({
@@ -399,7 +427,7 @@ router.post("/pieces/:pieceId/annotations/publish", async (req, res) => {
   try {
     const context = await requireAccessiblePiece(req, res);
     if (!context) return;
-    if (context.archived || context.membership.role === "musician") {
+    if (context.archived) {
       res.status(403).json({
         error:
           "Only directors and section leaders can publish personal annotations",
@@ -421,10 +449,15 @@ router.post("/pieces/:pieceId/annotations/publish", async (req, res) => {
       });
       return;
     }
-    const updated = await Promise.all((sources ?? []).map(async (source: any) => {
-      const sharedRole = source.target_kind === "conductor_score"
-        ? "director"
-        : await authorRole(req, context.membership.role, source.official_part_id);
+    const publishableSources = await Promise.all((sources ?? []).map(async (source: any) => ({
+      source,
+      sharedRole: await sharingAuthority(req, context, source.target_kind, source.official_part_id),
+    })));
+    if (publishableSources.some(({ sharedRole }) => !sharedRole)) {
+      res.status(403).json({ error: "Only directors and active section leaders may publish personal annotations for this part" });
+      return;
+    }
+    const updated = await Promise.all(publishableSources.map(async ({ source, sharedRole }) => {
       const { data, error } = await supabase.from("official_part_annotations")
         .update({
           visibility: "shared",
@@ -579,6 +612,42 @@ router.put("/annotation-preferences", async (req, res) => {
       .single();
     if (error) throw error;
     res.json({ personalColor: data.personal_color });
+  } catch (error) {
+    sendDatabaseError(res, error);
+  }
+});
+
+router.delete("/pieces/:pieceId/annotations/:annotationId", async (req, res) => {
+  try {
+    const context = await requireAccessiblePiece(req, res);
+    if (!context) return;
+    if (context.archived) {
+      res.status(403).json({ error: "Archived ensembles and concerts are read-only" });
+      return;
+    }
+    const supabase = requestSupabase(req);
+    const { data: current, error: currentError } = await supabase
+      .from("official_part_annotations")
+      .select("id, author_id")
+      .eq("id", req.params.annotationId)
+      .eq("piece_id", context.pieceId)
+      .maybeSingle();
+    if (currentError) throw currentError;
+    if (!current) {
+      res.status(404).json({ error: "Annotation not found" });
+      return;
+    }
+    if (current.author_id !== req.user!.id) {
+      res.status(403).json({ error: "Only the annotation author may delete" });
+      return;
+    }
+    // Target rows are removed by their foreign-key cascade in the same delete.
+    const { error } = await supabase
+      .from("official_part_annotations")
+      .delete()
+      .eq("id", current.id);
+    if (error) throw error;
+    res.status(204).end();
   } catch (error) {
     sendDatabaseError(res, error);
   }
