@@ -18,7 +18,6 @@ export * from './annotationInputType';
 export * from './annotationInputVisibility';
 export * from './annotationPlacement';
 export * from './annotationPlacementInput';
-export * from './annotationPlacementTargetInput';
 export * from './annotationPreferences';
 export * from './annotationTargetKind';
 export * from './annotationTargetPart';

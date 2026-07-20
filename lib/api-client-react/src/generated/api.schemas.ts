@@ -901,8 +901,6 @@ export interface Annotation {
   /** @nullable */
   publishedFromCreatedAt: string | null;
   disseminationTargets: AnnotationDisseminationTarget[];
-  /** Private placements belonging only to the current caller */
-  personalPlacements: AnnotationPlacement[];
   globalPlacements: AnnotationGlobalPlacement[];
   createdAt: string;
   updatedAt: string;
@@ -956,11 +954,6 @@ export interface PublishAnnotationsInput {
 }
 
 export type AnnotationPlacementInput = AnnotationPlacement;
-
-export interface AnnotationPlacementTargetInput {
-  targetPartId: string;
-  targetPartVersion: number;
-}
 
 export interface AnnotationTargetPart {
   partId: string;

@@ -8,7 +8,6 @@
 import type { AnnotationAuthorRole } from './annotationAuthorRole';
 import type { AnnotationDisseminationTarget } from './annotationDisseminationTarget';
 import type { AnnotationGlobalPlacement } from './annotationGlobalPlacement';
-import type { AnnotationPlacement } from './annotationPlacement';
 import type { AnnotationTargetKind } from './annotationTargetKind';
 import type { AnnotationType } from './annotationType';
 import type { AnnotationVisibility } from './annotationVisibility';
@@ -36,8 +35,6 @@ export interface Annotation {
   /** @nullable */
   publishedFromCreatedAt: Date | null;
   disseminationTargets: AnnotationDisseminationTarget[];
-  /** Private placements belonging only to the current caller */
-  personalPlacements: AnnotationPlacement[];
   globalPlacements: AnnotationGlobalPlacement[];
   createdAt: Date;
   updatedAt: Date;

@@ -1567,13 +1567,6 @@ export const ListAnnotationsResponseItem = zod.object({
   "targetPartId": zod.string(),
   "sourcePartLabel": zod.string()
 })),
-  "personalPlacements": zod.array(zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number(),
-  "pageNumber": zod.number(),
-  "x": zod.number(),
-  "y": zod.number()
-})).describe('Private placements belonging only to the current caller'),
   "globalPlacements": zod.array(zod.object({
   "targetPartId": zod.string(),
   "targetPartVersion": zod.number(),
@@ -1635,13 +1628,6 @@ export const CreateAnnotationResponse = zod.object({
   "targetPartId": zod.string(),
   "sourcePartLabel": zod.string()
 })),
-  "personalPlacements": zod.array(zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number(),
-  "pageNumber": zod.number(),
-  "x": zod.number(),
-  "y": zod.number()
-})).describe('Private placements belonging only to the current caller'),
   "globalPlacements": zod.array(zod.object({
   "targetPartId": zod.string(),
   "targetPartVersion": zod.number(),
@@ -1696,13 +1682,6 @@ export const PublishAnnotationsResponseItem = zod.object({
   "targetPartId": zod.string(),
   "sourcePartLabel": zod.string()
 })),
-  "personalPlacements": zod.array(zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number(),
-  "pageNumber": zod.number(),
-  "x": zod.number(),
-  "y": zod.number()
-})).describe('Private placements belonging only to the current caller'),
   "globalPlacements": zod.array(zod.object({
   "targetPartId": zod.string(),
   "targetPartVersion": zod.number(),
@@ -1785,47 +1764,6 @@ export const DeleteAnnotationTargetResponse = zod.void()
 
 
 /**
- * @summary Place a shared cross-part annotation on the caller's current official PDF
- */
-export const UpsertAnnotationPlacementParams = zod.object({
-  "pieceId": zod.coerce.string(),
-  "annotationId": zod.coerce.string()
-})
-
-export const UpsertAnnotationPlacementBody = zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number(),
-  "pageNumber": zod.number(),
-  "x": zod.number(),
-  "y": zod.number()
-})
-
-export const UpsertAnnotationPlacementResponse = zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number(),
-  "pageNumber": zod.number(),
-  "x": zod.number(),
-  "y": zod.number()
-})
-
-
-/**
- * @summary Remove the caller's placement for a shared cross-part annotation
- */
-export const DeleteAnnotationPlacementParams = zod.object({
-  "pieceId": zod.coerce.string(),
-  "annotationId": zod.coerce.string()
-})
-
-export const DeleteAnnotationPlacementBody = zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number()
-})
-
-export const DeleteAnnotationPlacementResponse = zod.void()
-
-
-/**
  * @summary Confirm the first shared placement for everyone with access to a target official part
  */
 export const CreateAnnotationGlobalPlacementParams = zod.object({
@@ -1852,25 +1790,6 @@ export const CreateAnnotationGlobalPlacementResponse = zod.object({
   "placedByName": zod.string(),
   "updatedAt": zod.coerce.date()
 }))
-
-
-/**
- * @summary Update a global placement when the caller has role-authorized correction access
- */
-export const UpdateAnnotationGlobalPlacementParams = zod.object({
-  "pieceId": zod.coerce.string(),
-  "annotationId": zod.coerce.string()
-})
-
-export const UpdateAnnotationGlobalPlacementBody = zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number(),
-  "pageNumber": zod.number(),
-  "x": zod.number(),
-  "y": zod.number()
-})
-
-export const UpdateAnnotationGlobalPlacementResponse = zod.void()
 
 
 /**
@@ -1938,13 +1857,6 @@ export const UpdateAnnotationResponse = zod.object({
   "targetPartId": zod.string(),
   "sourcePartLabel": zod.string()
 })),
-  "personalPlacements": zod.array(zod.object({
-  "targetPartId": zod.string(),
-  "targetPartVersion": zod.number(),
-  "pageNumber": zod.number(),
-  "x": zod.number(),
-  "y": zod.number()
-})).describe('Private placements belonging only to the current caller'),
   "globalPlacements": zod.array(zod.object({
   "targetPartId": zod.string(),
   "targetPartVersion": zod.number(),
