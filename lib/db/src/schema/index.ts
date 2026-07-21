@@ -159,6 +159,7 @@ export const annotationPreferences = pgTable("annotation_preferences", {
 export const officialPartAnnotationTargets = pgTable("official_part_annotation_targets", {
   annotationId: uuid("annotation_id").notNull().references(() => officialPartAnnotations.id, { onDelete: "cascade" }),
   targetPartId: uuid("target_part_id").notNull().references(() => officialPieceParts.id, { onDelete: "cascade" }),
+  sourcePartLabel: text("source_part_label").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   uniqueIndex("official_part_annotation_targets_pkey").on(table.annotationId, table.targetPartId),
