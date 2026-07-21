@@ -1,6 +1,10 @@
 # ScoreSync
 OpenAI Build Week Hackathon
 
+## Build Week contribution
+
+Added annotation search in the PDF piece viewer: users can search annotations already visible to them by note text or measure number, which filters both the sidebar and PDF markers. Codex was used to integrate the feature with the existing permission and visibility filters, then verify it with the repository typecheck and production build.
+
 ## Persistent library setup
 
 ScoreSync uses Supabase Auth for accounts and Supabase Postgres for the ensemble
