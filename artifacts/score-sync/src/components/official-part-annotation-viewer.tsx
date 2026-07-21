@@ -151,6 +151,7 @@ export function OfficialPartAnnotationViewer({
     isDirector ? "shared" : "personal",
   );
   const [filters, setFilters] = useState<VisibilityFilters>(defaultFilters);
+  const [annotationSearch, setAnnotationSearch] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [renderKey, setRenderKey] = useState(0);
   const [preferredColor, setPreferredColor] = useState("#7c3aed");
@@ -249,6 +250,15 @@ export function OfficialPartAnnotationViewer({
     () => targetAnnotations.filter(matchesFilter),
     [targetAnnotations, filters, userId, isDirector],
   );
+  const filteredAnnotations = useMemo(() => {
+    const query = annotationSearch.trim().toLocaleLowerCase();
+    if (!query) return visibleAnnotations;
+    return visibleAnnotations.filter(
+      (note) =>
+        note.value.toLocaleLowerCase().includes(query) ||
+        String(note.measureNumber).includes(query),
+    );
+  }, [annotationSearch, visibleAnnotations]);
   const ownPersonalPartNotes = targetAnnotations.filter(
     (note) =>
       canShared &&
@@ -289,6 +299,7 @@ export function OfficialPartAnnotationViewer({
     setSelectedForPublish([]);
     setPlacementAnnotationId(null);
     setGlobalPlacementConfirmation(null);
+    setAnnotationSearch("");
   }, [target.kind, target.versionNumber, isPart ? target.id : "conductor"]);
   useEffect(() => {
     setPdfUrl(target.signedUrl);
@@ -472,7 +483,7 @@ export function OfficialPartAnnotationViewer({
     container
       .querySelectorAll("[data-annotation-marker]")
       .forEach((marker) => marker.remove());
-    for (const note of visibleAnnotations) {
+    for (const note of filteredAnnotations) {
       if (isSidebarOnlyShare(note)) continue;
       const position = markerPosition(note);
       const page = container.querySelector<HTMLElement>(
@@ -515,7 +526,7 @@ export function OfficialPartAnnotationViewer({
     personalDisplayColor,
     renderKey,
     userId,
-    visibleAnnotations,
+    filteredAnnotations,
   ]);
 
   async function savePlacement(annotationId: string, pageNumber: number, x: number, y: number) {
@@ -653,6 +664,7 @@ export function OfficialPartAnnotationViewer({
     );
   }
   function openSidebarAnnotation(note: Annotation) {
+    highlightSidebarEntry(note.id);
     if (isSidebarOnlyShare(note)) return;
     if (interactionMode === "annotate" && note.authorId === userId && note.visibility !== "suggested" && !note.approvedBy && !isCrossPartShare(note)) {
       setNewVisibility(note.visibility);
@@ -911,6 +923,27 @@ export function OfficialPartAnnotationViewer({
             </label>
           ))}
         </fieldset>
+        <div className="relative mt-3">
+          <Input
+            aria-label="Search visible annotations"
+            value={annotationSearch}
+            onChange={(event) => setAnnotationSearch(event.target.value)}
+            placeholder="Search text or measure"
+            type="search"
+          />
+          {annotationSearch && (
+            <Button
+              aria-label="Clear annotation search"
+              className="absolute right-1 top-1 h-7 w-7"
+              onClick={() => setAnnotationSearch("")}
+              size="icon"
+              type="button"
+              variant="ghost"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
         {canShared && (
           <Button
             className="mt-3 w-full"
@@ -922,12 +955,14 @@ export function OfficialPartAnnotationViewer({
           </Button>
         )}
         <div className="mt-3 space-y-2">
-          {visibleAnnotations.length === 0 ? (
+          {filteredAnnotations.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No visible annotations for this PDF.
+              {annotationSearch.trim()
+                ? "No visible annotations match your search."
+                : "No visible annotations for this PDF."}
             </p>
           ) : (
-            visibleAnnotations.map((note) => {
+            filteredAnnotations.map((note) => {
               const sidebarOnly = isSidebarOnlyShare(note);
               const crossPartShare = isCrossPartShare(note);
               const global = globalPlacement(note);
