@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { OfficialPartAnnotationViewer } from '@/components/official-part-annotation-viewer';
+import { PrivatePdfViewer } from '@/components/private-pdf-viewer';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,8 +38,9 @@ export default function PieceViewer() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const { data: piece, isLoading: pieceLoading } = useGetPiece(id!);
-  const { data: fileData, isLoading: filesLoading, isError: filesError, refetch } = useListPieceFiles(id!);
-  const { data: officialData, refetch: refetchOfficial } = useListOfficialParts(id!);
+  const signedUrlRequest = { cache: 'no-store' as RequestCache, headers: { 'Cache-Control': 'no-cache' } };
+  const { data: fileData, isLoading: filesLoading, isError: filesError, refetch } = useListPieceFiles(id!, { request: signedUrlRequest });
+  const { data: officialData, refetch: refetchOfficial } = useListOfficialParts(id!, { request: signedUrlRequest });
   const isDirector = Boolean(officialData?.canManageOfficialParts);
   const { data: assignmentData, refetch: refetchAssignments } = useGetOfficialPartAssignmentRoster(id!, { query: { enabled: Boolean(officialData?.canManageOfficialParts) } as any });
   const { data: concertParticipants = [] } = useListConcertParticipants(piece?.concertId ?? '', { query: { enabled: Boolean(isDirector && piece?.concertId) } as any });
@@ -101,7 +103,7 @@ export default function PieceViewer() {
 
   async function refreshSignedUrls() {
     try {
-      await Promise.all([refetchOfficial(), isDirector ? refetchAssignments() : Promise.resolve()]);
+      await Promise.all([refetch(), refetchOfficial(), isDirector ? refetchAssignments() : Promise.resolve()]);
       toast.success('Refreshed private viewer link.');
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to refresh the private viewer link.'); }
   }
@@ -112,6 +114,13 @@ export default function PieceViewer() {
     if (activeViewer?.kind === 'official-part') return result.data?.parts.find(part => part.id === activeViewer.id)?.signedUrl ?? null;
     return null;
   }, [activeViewer, refetchOfficial]);
+
+  const refreshActivePersonalPdf = useCallback(async () => {
+    const result = await refetch();
+    return activeViewer?.kind === 'personal'
+      ? result.data?.files.find(file => file.id === activeViewer.id)?.signedUrl ?? null
+      : null;
+  }, [activeViewer, refetch]);
 
   async function uploadPdf(file: File) {
     if (!id || !user) return;
@@ -241,7 +250,7 @@ export default function PieceViewer() {
           ) : isDirector && activeViewer?.kind === 'conductor' && officialData?.conductorScore ? (
             <OfficialPartAnnotationViewer pieceId={id!} target={{ kind: 'conductor_score', ...officialData.conductorScore }} userId={user?.id} isDirector={isDirector} isSectionLeader={false} shareableParts={officialData?.parts ?? []} onRefreshSignedUrl={refreshActiveOfficialPdf} />
           ) : viewerFile ? (
-            <iframe title={viewerFile.originalFilename} src={viewerFile.signedUrl} className="w-full h-full rounded-md border bg-white shadow-sm" />
+            <PrivatePdfViewer originalFilename={viewerFile.originalFilename} signedUrl={viewerFile.signedUrl} onRefreshSignedUrl={refreshActivePersonalPdf} />
           ) : (
             <EmptyState title={isDirector ? 'No official source selected' : 'No assigned official part'} detail={isDirector ? 'Upload a conductor score or official part, then select it from the official library.' : 'Your director has not assigned an official part for this piece yet.'} />
           )}

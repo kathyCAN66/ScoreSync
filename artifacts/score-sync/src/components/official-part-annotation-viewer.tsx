@@ -53,6 +53,12 @@ type Target =
       signedUrl: string;
       pageCount: number | null;
     };
+
+function pdfResponseStatus(error: unknown): number | undefined {
+  return typeof error === "object" && error !== null && "status" in error
+    ? Number((error as { status?: unknown }).status)
+    : undefined;
+}
 type Draft = {
   pageNumber: number;
   x: number;
@@ -404,9 +410,8 @@ export function OfficialPartAnnotationViewer({
             : undefined;
         const expired =
           status === 400 ||
-          status === 401 ||
           status === 403 ||
-          /unexpected server response \((400|401|403)\)|signed.*url|expired/i.test(
+          /unexpected server response \((400|403)\)|signed.*url|expired/i.test(
             message,
           );
         try {
@@ -416,6 +421,10 @@ export function OfficialPartAnnotationViewer({
         }
         if (expired && signedUrlRetryRef.current === 0) {
           signedUrlRetryRef.current = 1;
+          console.warn("[private-pdf] signed_url_expired; requesting one fresh URL", {
+            viewer: target.kind,
+            versionNumber: target.versionNumber,
+          });
           try {
             const freshUrl = await onRefreshSignedUrl();
             if (!cancelled && freshUrl) {
@@ -423,14 +432,21 @@ export function OfficialPartAnnotationViewer({
               setPdfUrl(freshUrl);
               return;
             }
-          } catch {
-            /* Offer manual recovery. */
+          } catch (refreshError) {
+            console.warn("[private-pdf] signed_url_refresh_failed", {
+              viewer: target.kind,
+              reason: pdfResponseStatus(refreshError) === 401 || pdfResponseStatus(refreshError) === 403 ? "access_denied" : "request_failed",
+            });
           }
         }
+        console.warn("[private-pdf] render_failed", {
+          viewer: target.kind,
+          reason: expired ? "expired_or_rejected_url" : "render_failed",
+        });
         if (!cancelled)
-          setPdfError(
-            "This private PDF link is no longer valid. Refresh the PDF to request a new secure link.",
-          );
+          setPdfError(expired
+            ? "This private PDF link is no longer valid. Refresh the PDF to request a new secure link."
+            : "This PDF could not be rendered. Your access is unchanged; try refreshing the PDF.");
       }
     })();
     return () => {
@@ -593,7 +609,11 @@ export function OfficialPartAnnotationViewer({
       if (!freshUrl) throw new Error();
       signedUrlRetryRef.current = 1;
       setPdfUrl(freshUrl);
-    } catch {
+    } catch (error) {
+      console.warn("[private-pdf] manual_refresh_failed", {
+        viewer: target.kind,
+        reason: pdfResponseStatus(error) === 401 || pdfResponseStatus(error) === 403 ? "access_denied" : "request_failed",
+      });
       setPdfError(
         "Could not refresh this private PDF. Check your access and try again.",
       );

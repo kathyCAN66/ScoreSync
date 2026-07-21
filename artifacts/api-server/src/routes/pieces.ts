@@ -3,7 +3,7 @@
  * Page images are placeholder SVG data-URIs that simulate sheet music pages.
  */
 
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { PDFDocument } from "pdf-lib";
 import { CreatePieceBody } from "@workspace/api-zod";
 import { getMembership, requireDirector, requireMember, requestSupabase, sendDatabaseError } from "../lib/library.js";
@@ -13,6 +13,12 @@ const router = Router();
 const PDF_BUCKET = "piece-pdfs";
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 5 * 60;
+
+function preventSignedUrlCaching(res: Response) {
+  res.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+  res.set("Pragma", "no-cache");
+  res.set("Expires", "0");
+}
 
 type FileKind = "conductor_score" | "musician_part";
 type OfficialSourceKind = "official_conductor" | "official_part";
@@ -204,6 +210,7 @@ router.delete("/pieces/:pieceId", async (req, res) => {
 /** Lists only files the caller may view, each with a short-lived signed URL. */
 router.get("/pieces/:pieceId/files", async (req, res) => {
   try {
+    preventSignedUrlCaching(res);
     const result = await getAccessiblePiece(req, req.params.pieceId);
     if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     const membership = await getMembership(req, result.ensembleId);
@@ -332,6 +339,7 @@ router.delete("/pieces/:pieceId/files/:fileId", async (req, res) => {
  * a conductor score or another musician's part to a musician. */
 router.get("/pieces/:pieceId/official-parts", async (req, res) => {
   try {
+    preventSignedUrlCaching(res);
     const result = await getAccessiblePiece(req, req.params.pieceId);
     if (!result) { res.status(404).json({ error: "Piece not found" }); return; }
     const membership = await getMembership(req, result.ensembleId);
