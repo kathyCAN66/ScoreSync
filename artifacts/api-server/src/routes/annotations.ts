@@ -504,18 +504,27 @@ router.post("/pieces/:pieceId/annotations/:annotationId/review", async (req, res
     if (!current || current.visibility !== "suggested") { res.status(404).json({ error: "Pending suggestion not found" }); return; }
     const reviewerRole = await sharingAuthority(req, context, current.target_kind, current.official_part_id);
     if (!reviewerRole) { res.status(403).json({ error: "You cannot review suggestions for this part" }); return; }
+    if (action === "disregard") {
+      const { data: disregarded, error } = await supabase.rpc(
+        "disregard_annotation_suggestion",
+        { target_annotation_id: current.id },
+      );
+      if (error) throw error;
+      if (!disregarded) { res.status(404).json({ error: "Pending suggestion not found" }); return; }
+      res.status(204).end();
+      return;
+    }
     const now = new Date().toISOString();
-    const approved = action === "approve";
     const { data, error } = await supabase.from("official_part_annotations").update({
-      visibility: approved ? "shared" : "personal",
-      ...(approved ? { color: reviewerRole === "director" ? DIRECTOR_SHARED_COLOR : SECTION_LEADER_SHARED_COLOR } : {}),
+      visibility: "shared",
+      color: reviewerRole === "director" ? DIRECTOR_SHARED_COLOR : SECTION_LEADER_SHARED_COLOR,
       reviewed_by: req.user!.id,
       reviewer_role: reviewerRole,
       reviewed_at: now,
-      review_action: approved ? "approved" : "disregarded",
-      approved_by: approved ? req.user!.id : null,
-      approver_role: approved ? reviewerRole : null,
-      approved_at: approved ? now : null,
+      review_action: "approved",
+      approved_by: req.user!.id,
+      approver_role: reviewerRole,
+      approved_at: now,
       updated_at: now,
     }).eq("id", current.id).select(annotationFields).single();
     if (error) throw error;
