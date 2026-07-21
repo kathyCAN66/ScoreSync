@@ -106,6 +106,11 @@ router.put("/section-leader/tasks/:taskId", async (req, res) => {
 
 router.get("/section-leader/tasks/:taskId", async (req, res) => {
   try {
+    // This response contains short-lived private Storage URLs. Never allow a
+    // browser or intermediary to replay an expired URL.
+    res.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+    res.set("Pragma", "no-cache");
+    res.set("Expires", "0");
     const supabase = requestSupabase(req);
     const { error: seenError } = await supabase.rpc("mark_section_leader_task_seen", { target_task_id: req.params.taskId });
     if (seenError) throw seenError;
