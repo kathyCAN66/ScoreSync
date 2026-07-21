@@ -13,7 +13,7 @@ Kathy Chen is the student builder and creator. She designed ScoreSync and used C
 
 During the submission period, under Lei Huang’s own OpenAI/Codex account, Codex/GPT-5.6 implemented and verified annotation search and navigation. Kathy made the product and design decisions and manually tested the role workflows; ScoreSync was not fully AI-built.
 
-Parent-account contribution commit: `TODO: <commit-hash>`
+Parent-account contribution commit: `f1d61be`
 
 ## The Problem
 
